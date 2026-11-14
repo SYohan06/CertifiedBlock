@@ -41,15 +41,20 @@ public class MinerPOW {
             this.dif = dif;
         }
 
+        @Override
         public void run() {
             String zeros = String.format("%0" + dif + "d", 0);
-            while (nonce.get() == 0) {
+            while (nonce.get() == -1) {
                 int n = counter.getAndIncrement();
+                if (n < 0){
+                    return;
+                }
                 String hash = utils.SecurityUtils.getHash(data + n);
-
                 if (hash.startsWith(zeros)) {
-                    System.out.println(n + " " + hash);
-                    nonce.set(n);
+                    if(nonce.compareAndSet(-1, n)){
+                        System.out.println(n + " " + hash);
+                    }
+                    return;
                 }
             }
         }
@@ -59,16 +64,21 @@ public class MinerPOW {
          MinerThr thr[] = new MinerThr[cores];
          AtomicInteger counter = new AtomicInteger();
          AtomicInteger nonce = new AtomicInteger();
+         
+         //ciclo 1 - lança todas as threads
          for (int i = 0; i < thr.length; i++) {
              thr[i] = new MinerThr(nonce, counter, data, dif);
              thr[i].start();  
          }
+        for (int i = 0; i < thr.length; i++) { 
         try {
             thr[0].join();
         } catch (InterruptedException ex) {
             System.getLogger(MinerPOW.class.getName()).log(System.Logger.Level.ERROR, (String) null, ex);
+            Thread.currentThread().interrupt();
         }
-         return nonce.get();
+        }
+         return nonce.get(); //-1 se não encontrou
      }
 
     public static int getNonce(String data, int dif) {
