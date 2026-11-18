@@ -90,6 +90,22 @@ A primeira que falha decide o resultado. A ordem importa.
 
 Mensagens para o utilizador (a refinar na interface): mostrar sempre o **motivo** (por exemplo "Revogada pelo emissor X em 12/11"), nunca só "inválida".
 
+## 4.1 Verificações antes de escrever na cadeia
+
+As verificações da secção 4 são para quem **verifica** uma credencial. Antes de **escrever** um registo, o serviço faz estas:
+
+| Operação | Verificações |
+|---|---|
+| **Emitir** | cadeia íntegra; emissor acreditado; `idLicenca` **não** existe |
+| **Renovar** | cadeia íntegra; emissor acreditado; `idLicenca` existe; **mesmo emissor** da emissão (comparar as `pkEmissor`); licença **não** revogada |
+| **Revogar** | cadeia íntegra; `idLicenca` existe; **mesmo emissor** da emissão; licença **não** revogada |
+
+Decisões:
+- **Revogar não exige emissor acreditado:** um emissor que perdeu a acreditação pode sempre cancelar o que emitiu (é uma ação protetora). O "mesmo emissor" impede abusos.
+- **Renovar uma licença caducada é permitido:** é o caso típico de renovação. A verificação de caducidade não se aplica; o titular recebe uma credencial nova e a antiga passa a `SUBSTITUIDA`.
+- Na emissão e na renovação não se confirma a assinatura da credencial: acabou de ser assinada pelo próprio emissor.
+- Na revogação não há credencial: o método recebe só o `idLicenca`.
+
 ## 5. Cadeia inválida (decisão pendente)
 
 "Cadeia inválida" significa que algum bloco foi alterado: o hash recalculado não coincide, falha a prova de trabalho, ou o `previousHash` não bate com o bloco anterior. Nesse caso nenhum resultado é fiável.
