@@ -63,7 +63,7 @@ public class MinerPOW {
          int cores = Runtime.getRuntime().availableProcessors();
          MinerThr thr[] = new MinerThr[cores];
          AtomicInteger counter = new AtomicInteger();
-         AtomicInteger nonce = new AtomicInteger();
+         AtomicInteger nonce = new AtomicInteger(-1);
          
          //ciclo 1 - lança todas as threads
          for (int i = 0; i < thr.length; i++) {
@@ -72,7 +72,7 @@ public class MinerPOW {
          }
         for (int i = 0; i < thr.length; i++) { 
         try {
-            thr[0].join();
+            thr[i].join();
         } catch (InterruptedException ex) {
             System.getLogger(MinerPOW.class.getName()).log(System.Logger.Level.ERROR, (String) null, ex);
             Thread.currentThread().interrupt();
