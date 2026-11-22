@@ -6,8 +6,12 @@ package licenseID.ui;
 
 import java.awt.Color;
 import java.awt.Font;
-import java.io.File;
+import java.nio.file.Files;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import javax.swing.JFileChooser;
+import licenseID.core.LicenseCredential;
 
 /**
  *
@@ -16,6 +20,8 @@ import javax.swing.JFileChooser;
 public class VerificadorUI extends javax.swing.JFrame {
     
     private static final java.util.logging.Logger logger = java.util.logging.Logger.getLogger(VerificadorUI.class.getName());
+    private static final DateTimeFormatter FORMATO_DATA =
+        DateTimeFormatter.ofPattern("dd/MM/yyyy").withZone(ZoneId.systemDefault());
 
     /**
      * Creates new form VerificadorUI
@@ -28,10 +34,13 @@ public class VerificadorUI extends javax.swing.JFrame {
 
     private void configurarJanela() {
         lblResultado.setFont(new Font("SansSerif", Font.BOLD, 20));
+        txtCredencial.setEditable(false);
+        txtCredencial.setLineWrap(true);
+        txtCredencial.setWrapStyleWord(true);
+        txtCredencial.setText("");
         txtMotivo.setEditable(false);
         txtMotivo.setLineWrap(true);
         txtMotivo.setWrapStyleWord(true);
-        txtMotivo.setText("");
         btnFicheiro.addActionListener(e -> carregarFicheiro());
         btnQR.addActionListener(e -> carregarQR());
         setLocationRelativeTo(null);
@@ -51,6 +60,8 @@ public class VerificadorUI extends javax.swing.JFrame {
         btnQR = new javax.swing.JButton();
         lblResultado = new javax.swing.JLabel();
         jScrollPane1 = new javax.swing.JScrollPane();
+        txtCredencial = new javax.swing.JTextArea();
+        jScrollPane2 = new javax.swing.JScrollPane();
         txtMotivo = new javax.swing.JTextArea();
 
         setDefaultCloseOperation(javax.swing.WindowConstants.EXIT_ON_CLOSE);
@@ -60,37 +71,52 @@ public class VerificadorUI extends javax.swing.JFrame {
 
         btnQR.setText("Carregar imagem QR");
 
+        lblResultado.setHorizontalAlignment(javax.swing.SwingConstants.CENTER);
         lblResultado.setText("Resultado");
+
+        txtCredencial.setEditable(false);
+        txtCredencial.setColumns(20);
+        txtCredencial.setRows(5);
+        txtCredencial.setText("\n");
+        jScrollPane1.setViewportView(txtCredencial);
 
         txtMotivo.setColumns(20);
         txtMotivo.setRows(5);
-        txtMotivo.setText("Motivo\n");
-        jScrollPane1.setViewportView(txtMotivo);
+        jScrollPane2.setViewportView(txtMotivo);
 
         javax.swing.GroupLayout layout = new javax.swing.GroupLayout(getContentPane());
         getContentPane().setLayout(layout);
         layout.setHorizontalGroup(
             layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-            .addGroup(javax.swing.GroupLayout.Alignment.TRAILING, layout.createSequentialGroup()
-                .addContainerGap(javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
-                .addComponent(lblResultado, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
-                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                .addComponent(jScrollPane1, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-                .addGap(40, 40, 40))
             .addGroup(layout.createSequentialGroup()
-                .addGap(70, 70, 70)
+                .addGap(60, 60, 60)
                 .addComponent(btnFicheiro)
-                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED, 81, Short.MAX_VALUE)
+                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
                 .addComponent(btnQR)
                 .addGap(73, 73, 73))
+            .addGroup(layout.createSequentialGroup()
+                .addGap(86, 86, 86)
+                .addComponent(lblResultado, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+                .addContainerGap())
+            .addGroup(layout.createSequentialGroup()
+                .addGap(31, 31, 31)
+                .addComponent(jScrollPane1, javax.swing.GroupLayout.PREFERRED_SIZE, 221, javax.swing.GroupLayout.PREFERRED_SIZE)
+                .addGap(18, 18, 18)
+                .addComponent(jScrollPane2, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                .addGap(0, 23, Short.MAX_VALUE))
         );
         layout.setVerticalGroup(
             layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
             .addGroup(javax.swing.GroupLayout.Alignment.TRAILING, layout.createSequentialGroup()
-                .addGap(50, 50, 50)
+                .addGap(22, 22, 22)
+                .addComponent(lblResultado)
                 .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                    .addComponent(lblResultado)
-                    .addComponent(jScrollPane1, javax.swing.GroupLayout.PREFERRED_SIZE, 238, javax.swing.GroupLayout.PREFERRED_SIZE))
+                    .addGroup(layout.createSequentialGroup()
+                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
+                        .addComponent(jScrollPane1, javax.swing.GroupLayout.PREFERRED_SIZE, 238, javax.swing.GroupLayout.PREFERRED_SIZE))
+                    .addGroup(layout.createSequentialGroup()
+                        .addGap(73, 73, 73)
+                        .addComponent(jScrollPane2, javax.swing.GroupLayout.PREFERRED_SIZE, 107, javax.swing.GroupLayout.PREFERRED_SIZE)))
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED, 23, Short.MAX_VALUE)
                 .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
                     .addComponent(btnFicheiro)
@@ -105,16 +131,51 @@ public class VerificadorUI extends javax.swing.JFrame {
      * @param args the command line arguments
      */
     
-    
+    //função de carregar uma credencial do botão "Carregar ficheiro"
     private void carregarFicheiro() {
         JFileChooser fc = new JFileChooser(".");
-        if (fc.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
-            File f = fc.getSelectedFile();
-            // TODO ler a credencial do ficheiro e chamar LicenseServices.verificar(...)
-            mostrarResultado("VALIDA", "Teste: escolheste o ficheiro " + f.getName());
+        fc.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter(
+                "Credenciais (*.lic)", "lic"));
+        if (fc.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        try {
+            String texto = Files.readString(fc.getSelectedFile().toPath()).trim();
+            processarCredencial(texto);
+        } catch (Exception ex) {
+            mostrarErro("Não foi possível ler o ficheiro.");
         }
     }
     
+    private void processarCredencial(String texto) {
+        LicenseCredential c;
+        try {
+            c = LicenseCredential.fromBase64(texto);
+        } catch (Exception ex) {
+            mostrarErro("O conteúdo não é uma credencial válida.");
+            return;
+        }
+        mostrarCredencial(c);
+        // TODO quando existir o LicenseServices:
+        // LicenseStatus estado = LicenseServices.verificar(c, new BlockChain());
+        // mostrarResultado(estado, ...);
+        lblResultado.setText("POR VERIFICAR");
+        lblResultado.setForeground(Color.GRAY);
+        txtMotivo.setText("Credencial lida com sucesso. A verificação na blockchain "
+                + "ainda não está implementada (falta o LicenseServices).");
+    }
+    
+    private void mostrarCredencial(LicenseCredential c) {
+        txtCredencial.setText(
+                "Titular:     " + c.getNomeTitular() + "\n"
+                + "Nº cédula:   " + c.getNumeroCedula() + "\n"
+                + "Tipo:        " + c.getTipoLicenca() + "\n"
+                + "Emissor:     " + c.getEntidadeEmissora() + "  (ainda não confirmado na cadeia)\n"
+                + "Emissão:     " + FORMATO_DATA.format(Instant.ofEpochMilli(c.getDataEmissao())) + "\n"
+                + "Validade:    " + FORMATO_DATA.format(Instant.ofEpochMilli(c.getDataValidade())) + "\n"
+                + "Id licença:  " + c.getIdLicenca());
+    }
+
     private void carregarQR() {
         JFileChooser fc = new JFileChooser(".");
         if (fc.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
@@ -125,13 +186,25 @@ public class VerificadorUI extends javax.swing.JFrame {
 
     private void mostrarResultado(String estado, String motivo) {
         lblResultado.setText(estado);
-        lblResultado.setForeground(estado.equals("VALIDA")
-                ? new Color(0, 140, 0)     // verde
-                : new Color(190, 0, 0));   // vermelho
+        switch (estado) {
+            case "VALIDA" ->
+                lblResultado.setForeground(new Color(0, 140, 0));        // verde
+            case "CADUCADA", "SUBSTITUIDA" ->
+                lblResultado.setForeground(new Color(200, 120, 0));      // laranja
+            default ->                                                  // REVOGADA, ADULTERADA,
+                lblResultado.setForeground(new Color(190, 0, 0));        // EMISSOR_NAO_ACREDITADO, DESCONHECIDA
+        }
         txtMotivo.setText(motivo);
     }
-
     
+    private void mostrarErro(String mensagem) {
+        lblResultado.setText("ERRO");
+        lblResultado.setForeground(Color.GRAY);
+        txtMotivo.setText(mensagem);
+        txtCredencial.setText("");
+    }
+    
+   
     public static void main(String args[]) {
         /* Set the Nimbus look and feel */
         //<editor-fold defaultstate="collapsed" desc=" Look and feel setting code (optional) ">
@@ -158,7 +231,9 @@ public class VerificadorUI extends javax.swing.JFrame {
     private javax.swing.JButton btnFicheiro;
     private javax.swing.JButton btnQR;
     private javax.swing.JScrollPane jScrollPane1;
+    private javax.swing.JScrollPane jScrollPane2;
     private javax.swing.JLabel lblResultado;
+    private javax.swing.JTextArea txtCredencial;
     private javax.swing.JTextArea txtMotivo;
     // End of variables declaration//GEN-END:variables
 }
