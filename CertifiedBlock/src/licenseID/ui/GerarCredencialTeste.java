@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.security.KeyPair;
 import licenseID.core.LicenseCredential;
 
+
 /**
  *
  * @author yohan
@@ -24,5 +25,6 @@ public class GerarCredencialTeste {
         c.sign(emissor.getPrivate());
         Files.writeString(Path.of("teste.lic"), c.toBase64());
         System.out.println("Gerado teste.lic (" + c.toBase64().length() + " caracteres)");
+        QRUtils.guardarQR(c, new java.io.File("teste_qr.png"));
     }
 }

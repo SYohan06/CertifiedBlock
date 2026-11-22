@@ -178,9 +178,16 @@ public class VerificadorUI extends javax.swing.JFrame {
 
     private void carregarQR() {
         JFileChooser fc = new JFileChooser(".");
-        if (fc.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
-            // TODO ler o QR com o ZXing, obter a credencial e verificar
-            mostrarResultado("DESCONHECIDA", "Teste: leitura de QR ainda não implementada");
+        fc.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter(
+                "Imagens (PNG, JPG)", "png", "jpg", "jpeg"));
+        if (fc.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        try {
+            LicenseCredential c = QRUtils.lerQR(fc.getSelectedFile());
+            processarCredencial(c.toBase64());
+        } catch (Exception ex) {
+            mostrarErro(ex.getMessage());
         }
     }
 
