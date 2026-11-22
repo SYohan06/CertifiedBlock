@@ -4,6 +4,11 @@
  */
 package licenseID.ui;
 
+import java.awt.Color;
+import java.awt.Font;
+import java.io.File;
+import javax.swing.JFileChooser;
+
 /**
  *
  * @author yohan
@@ -17,7 +22,21 @@ public class VerificadorUI extends javax.swing.JFrame {
      */
     public VerificadorUI() {
         initComponents();
+        configurarJanela();
     }
+    
+
+    private void configurarJanela() {
+        lblResultado.setFont(new Font("SansSerif", Font.BOLD, 20));
+        txtMotivo.setEditable(false);
+        txtMotivo.setLineWrap(true);
+        txtMotivo.setWrapStyleWord(true);
+        txtMotivo.setText("");
+        btnFicheiro.addActionListener(e -> carregarFicheiro());
+        btnQR.addActionListener(e -> carregarQR());
+        setLocationRelativeTo(null);
+    }
+  
 
     /**
      * This method is called from within the constructor to initialize the form.
@@ -41,7 +60,7 @@ public class VerificadorUI extends javax.swing.JFrame {
 
         btnQR.setText("Carregar imagem QR");
 
-        lblResultado.setText("jLabel1");
+        lblResultado.setText("Resultado");
 
         txtMotivo.setColumns(20);
         txtMotivo.setRows(5);
@@ -52,31 +71,31 @@ public class VerificadorUI extends javax.swing.JFrame {
         getContentPane().setLayout(layout);
         layout.setHorizontalGroup(
             layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-            .addGroup(layout.createSequentialGroup()
-                .addGap(83, 83, 83)
-                .addComponent(btnFicheiro)
-                .addGap(56, 56, 56)
-                .addComponent(btnQR)
-                .addContainerGap(85, Short.MAX_VALUE))
-            .addGroup(layout.createSequentialGroup()
-                .addGap(62, 62, 62)
-                .addComponent(lblResultado, javax.swing.GroupLayout.PREFERRED_SIZE, 37, javax.swing.GroupLayout.PREFERRED_SIZE)
-                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+            .addGroup(javax.swing.GroupLayout.Alignment.TRAILING, layout.createSequentialGroup()
+                .addContainerGap(javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+                .addComponent(lblResultado, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                 .addComponent(jScrollPane1, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-                .addGap(59, 59, 59))
+                .addGap(40, 40, 40))
+            .addGroup(layout.createSequentialGroup()
+                .addGap(70, 70, 70)
+                .addComponent(btnFicheiro)
+                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED, 81, Short.MAX_VALUE)
+                .addComponent(btnQR)
+                .addGap(73, 73, 73))
         );
         layout.setVerticalGroup(
             layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
             .addGroup(javax.swing.GroupLayout.Alignment.TRAILING, layout.createSequentialGroup()
-                .addGap(44, 44, 44)
-                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
-                    .addComponent(btnFicheiro)
-                    .addComponent(btnQR))
-                .addGap(28, 28, 28)
+                .addGap(50, 50, 50)
                 .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
                     .addComponent(lblResultado)
                     .addComponent(jScrollPane1, javax.swing.GroupLayout.PREFERRED_SIZE, 238, javax.swing.GroupLayout.PREFERRED_SIZE))
-                .addContainerGap(34, Short.MAX_VALUE))
+                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED, 23, Short.MAX_VALUE)
+                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
+                    .addComponent(btnFicheiro)
+                    .addComponent(btnQR))
+                .addGap(33, 33, 33))
         );
 
         pack();
@@ -85,6 +104,34 @@ public class VerificadorUI extends javax.swing.JFrame {
     /**
      * @param args the command line arguments
      */
+    
+    
+    private void carregarFicheiro() {
+        JFileChooser fc = new JFileChooser(".");
+        if (fc.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
+            File f = fc.getSelectedFile();
+            // TODO ler a credencial do ficheiro e chamar LicenseServices.verificar(...)
+            mostrarResultado("VALIDA", "Teste: escolheste o ficheiro " + f.getName());
+        }
+    }
+    
+    private void carregarQR() {
+        JFileChooser fc = new JFileChooser(".");
+        if (fc.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
+            // TODO ler o QR com o ZXing, obter a credencial e verificar
+            mostrarResultado("DESCONHECIDA", "Teste: leitura de QR ainda não implementada");
+        }
+    }
+
+    private void mostrarResultado(String estado, String motivo) {
+        lblResultado.setText(estado);
+        lblResultado.setForeground(estado.equals("VALIDA")
+                ? new Color(0, 140, 0)     // verde
+                : new Color(190, 0, 0));   // vermelho
+        txtMotivo.setText(motivo);
+    }
+
+    
     public static void main(String args[]) {
         /* Set the Nimbus look and feel */
         //<editor-fold defaultstate="collapsed" desc=" Look and feel setting code (optional) ">
