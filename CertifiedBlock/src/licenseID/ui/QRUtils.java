@@ -34,10 +34,24 @@ import javax.imageio.ImageIO;
 import licenseID.core.LicenseCredential;
 
 /**
- *
+ * Classe que transforma a credencial num código QR
  * @author yohan
  */
 public class QRUtils {
+    
+    /**
+     * Devolve a imagem do QR
+     * 1. Converte a credencial em bytes.
+     * 2. Comprime os bytes com o comprimir (de ~2200 para ~1400)
+     * 3. Prepara as opções do QR (hints).
+     * 4. O QRCodeWriter calcula a matriz de quadrados.
+     * 5. O MatrixToImageWriter transforma essa matriz numa imagem (BufferedImage),
+     * com o tamanho em píxeis.
+     * @param c
+     * @param tamanho
+     * @return
+     * @throws Exception 
+     */
      public static BufferedImage gerarQR(LicenseCredential c, int tamanho) throws Exception {
         byte[] bytes = Base64.getDecoder().decode(c.toBase64());
         String conteudo = new String(comprimir(bytes), StandardCharsets.ISO_8859_1);
@@ -52,12 +66,23 @@ public class QRUtils {
         return MatrixToImageWriter.toBufferedImage(matriz);
     }
 
-    /** Grava o QR num ficheiro PNG. */
+    
+    /**
+     * Grava o QR num ficheiro PNG
+     * @param c
+     * @param destino
+     * @throws Exception 
+     */
     public static void guardarQR(LicenseCredential c, File destino) throws Exception {
         ImageIO.write(gerarQR(c, 1000), "png", destino);
     }
 
-    /** Lê uma imagem com um QR e devolve a credencial. */
+    /**
+     * Devolve a credencial
+     * @param imagem
+     * @return
+     * @throws Exception 
+     */
     public static LicenseCredential lerQR(File imagem) throws Exception {
         BufferedImage img = ImageIO.read(imagem);
         if (img == null) {
@@ -88,7 +113,11 @@ public class QRUtils {
         return LicenseCredential.fromBase64(Base64.getEncoder().encodeToString(bytes));
     }
 
-    /** Os bytes exatos do QR (os "byte segments"), sem conversões de texto. */
+    /**
+     * Busca os bytes originais que o ZXing guarda à parte. 
+     * @param r
+     * @return 
+     */
     private static byte[] bytesDoResultado(Result r) {
         Map<ResultMetadataType, Object> meta = r.getResultMetadata();
         Object seg = (meta == null) ? null : meta.get(ResultMetadataType.BYTE_SEGMENTS);
@@ -101,7 +130,14 @@ public class QRUtils {
         }
         return r.getText().getBytes(StandardCharsets.ISO_8859_1);
     }
-
+    
+    
+    /**
+     * Comprime os bytes com GZIP.
+     * @param dados
+     * @return
+     * @throws IOException 
+     */
     private static byte[] comprimir(byte[] dados) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         try (GZIPOutputStream gz = new GZIPOutputStream(out)) {
@@ -110,6 +146,12 @@ public class QRUtils {
         return out.toByteArray();
     }
 
+    /**
+     * Recebe os bytes comprimidos e devolve os originais.
+     * @param dados
+     * @return
+     * @throws IOException 
+     */
     private static byte[] descomprimir(byte[] dados) throws IOException {
         try (GZIPInputStream gz = new GZIPInputStream(new ByteArrayInputStream(dados))) {
             return gz.readAllBytes();

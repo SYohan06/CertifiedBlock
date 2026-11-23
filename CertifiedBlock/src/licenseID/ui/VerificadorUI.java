@@ -4,6 +4,7 @@
  */
 package licenseID.ui;
 
+import core.BlockChain;
 import java.awt.Color;
 import java.awt.Font;
 import java.nio.file.Files;
@@ -12,16 +13,17 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import javax.swing.JFileChooser;
 import licenseID.core.LicenseCredential;
+import licenseID.core.LicenseServices;
 
 /**
- *
+ * Interface gráfica do Verificador. Pode verificar se uma credencial está VÁLIDA, REVOGADA, CADUCADA e outros casos.
  * @author yohan
  */
 public class VerificadorUI extends javax.swing.JFrame {
     
     private static final java.util.logging.Logger logger = java.util.logging.Logger.getLogger(VerificadorUI.class.getName());
     private static final DateTimeFormatter FORMATO_DATA =
-        DateTimeFormatter.ofPattern("dd/MM/yyyy").withZone(ZoneId.systemDefault());
+    DateTimeFormatter.ofPattern("dd/MM/yyyy").withZone(ZoneId.systemDefault());
 
     /**
      * Creates new form VerificadorUI
@@ -31,7 +33,9 @@ public class VerificadorUI extends javax.swing.JFrame {
         configurarJanela();
     }
     
-
+    /**
+     * Faz ajustes ao design da janela: aumentar tamanho da letra, ligar cada botão ao seu método...
+     */
     private void configurarJanela() {
         lblResultado.setFont(new Font("SansSerif", Font.BOLD, 20));
         txtCredencial.setEditable(false);
@@ -131,7 +135,12 @@ public class VerificadorUI extends javax.swing.JFrame {
      * @param args the command line arguments
      */
     
-    //função de carregar uma credencial do botão "Carregar ficheiro"
+    
+
+    /**
+     * Método que carrega uma credencial (.lic) para a leitura dos dados,
+     * ao clicar no botão "Carregar ficheiro"
+     */
     private void carregarFicheiro() {
         JFileChooser fc = new JFileChooser(".");
         fc.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter(
@@ -147,35 +156,10 @@ public class VerificadorUI extends javax.swing.JFrame {
         }
     }
     
-    private void processarCredencial(String texto) {
-        LicenseCredential c;
-        try {
-            c = LicenseCredential.fromBase64(texto);
-        } catch (Exception ex) {
-            mostrarErro("O conteúdo não é uma credencial válida.");
-            return;
-        }
-        mostrarCredencial(c);
-        // TODO quando existir o LicenseServices:
-        // LicenseStatus estado = LicenseServices.verificar(c, new BlockChain());
-        // mostrarResultado(estado, ...);
-        lblResultado.setText("POR VERIFICAR");
-        lblResultado.setForeground(Color.GRAY);
-        txtMotivo.setText("Credencial lida com sucesso. A verificação na blockchain "
-                + "ainda não está implementada (falta o LicenseServices).");
-    }
-    
-    private void mostrarCredencial(LicenseCredential c) {
-        txtCredencial.setText(
-                "Titular:     " + c.getNomeTitular() + "\n"
-                + "Nº cédula:   " + c.getNumeroCedula() + "\n"
-                + "Tipo:        " + c.getTipoLicenca() + "\n"
-                + "Emissor:     " + c.getEntidadeEmissora() + "  (ainda não confirmado na cadeia)\n"
-                + "Emissão:     " + FORMATO_DATA.format(Instant.ofEpochMilli(c.getDataEmissao())) + "\n"
-                + "Validade:    " + FORMATO_DATA.format(Instant.ofEpochMilli(c.getDataValidade())) + "\n"
-                + "Id licença:  " + c.getIdLicenca());
-    }
-
+    /**
+     * Método que carrega uma credencial em QRCode (.png) para a leitura dos dados,
+     * ao clicar no botão "Carregar imagem QR"
+     */
     private void carregarQR() {
         JFileChooser fc = new JFileChooser(".");
         fc.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter(
@@ -191,6 +175,62 @@ public class VerificadorUI extends javax.swing.JFrame {
         }
     }
 
+    
+    /**
+     * Método que recebe o texto da credencial, venha do ficheiro ou do QR e:
+     * 1. Converte o texto num objeto LicenseCredential (fromBase64). Se falhar, o conteúdo
+     * não é uma credencial e chama o mostrarErro.
+     * 2. Chama o mostrarCredencial para mostrar os dados.
+     * 3. Diz o estado da credencial e o motivo
+     * @param texto 
+     */
+    private void processarCredencial(String texto) {
+        // 1. Converter o texto numa credencial
+        LicenseCredential c;
+        try {
+            c = LicenseCredential.fromBase64(texto);
+        } catch (Exception ex) {
+            mostrarErro("O conteúdo não é uma credencial válida.");
+            return;
+        }
+
+        // 2. Mostrar os dados
+        mostrarCredencial(c);
+
+        // 3. Verificar na blockchain (só depois de o c ter valor)
+        try {
+            LicenseServices.Resultado r = LicenseServices.verificar(c, new BlockChain());
+            mostrarResultado(r.getEstado().name(), r.getMotivo());
+        } catch (LicenseServices.CadeiaInvalidaException ex) {
+            mostrarErro("A blockchain está corrompida (" + ex.getMessage() + "). Nenhum resultado é fiável.");
+        } catch (Exception ex) {
+            mostrarErro("Não foi possível verificar: " + ex.getMessage());
+        }
+    }
+    
+    /**
+     * Escreve na caixa txtCredencial os dados da licença: titular, nº de cédula, tipo, emissor,
+     * datas de emissão e validade (em dd/MM/yyyy) e o id. Serve para o verificador confirmar 
+     * que a licença é da pessoa que a está a mostrar.
+     * @param c 
+     */
+    private void mostrarCredencial(LicenseCredential c) {
+        txtCredencial.setText(
+                "Titular:     " + c.getNomeTitular() + "\n"
+                + "Nº cédula:   " + c.getNumeroCedula() + "\n"
+                + "Tipo:        " + c.getTipoLicenca() + "\n"
+                + "Emissor:     " + c.getEntidadeEmissora() + "  (ainda não confirmado na cadeia)\n"
+                + "Emissão:     " + FORMATO_DATA.format(Instant.ofEpochMilli(c.getDataEmissao())) + "\n"
+                + "Validade:    " + FORMATO_DATA.format(Instant.ofEpochMilli(c.getDataValidade())) + "\n"
+                + "Id licença:  " + c.getIdLicenca());
+    }
+
+    /**
+     * Mostra o resultado da verificação (VALIDA, CADUCADA, SUBSTITUIDA...)
+     * e escreve o motivo na caixa txtMotivo.
+     * @param estado
+     * @param motivo 
+     */
     private void mostrarResultado(String estado, String motivo) {
         lblResultado.setText(estado);
         switch (estado) {
@@ -204,6 +244,12 @@ public class VerificadorUI extends javax.swing.JFrame {
         txtMotivo.setText(motivo);
     }
     
+    /**
+     * Para quando algo corre mal antes de haver uma credencial (ficheiro ilegível, 
+     * imagem sem QR, conteúdo inválido): escreve ERRO, põe a mensagem e limpa os dados
+     * da credencial.
+     * @param mensagem 
+     */
     private void mostrarErro(String mensagem) {
         lblResultado.setText("ERRO");
         lblResultado.setForeground(Color.GRAY);
