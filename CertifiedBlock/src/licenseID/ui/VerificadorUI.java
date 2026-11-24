@@ -7,11 +7,15 @@ package licenseID.ui;
 import core.BlockChain;
 import java.awt.Color;
 import java.awt.Font;
+import java.io.File;
 import java.nio.file.Files;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
 import javax.swing.JFileChooser;
+import javax.swing.SwingWorker;
 import licenseID.core.LicenseCredential;
 import licenseID.core.LicenseServices;
 
@@ -135,7 +139,51 @@ public class VerificadorUI extends javax.swing.JFrame {
      * @param args the command line arguments
      */
     
-    
+    /** Lê a credencial e verifica-a numa thread à parte; a janela nunca bloqueia. */
+    private void verificar(Callable<LicenseCredential> leitura) {
+        btnFicheiro.setEnabled(false);
+        btnQR.setEnabled(false);
+        lblResultado.setText("A VERIFICAR...");
+        lblResultado.setForeground(Color.GRAY);
+        txtCredencial.setText("");
+        txtMotivo.setText("A ler a credencial e a consultar a blockchain...");
+
+        new SwingWorker<LicenseServices.Resultado, Void>() {
+            private LicenseCredential c;
+
+            @Override
+            protected LicenseServices.Resultado doInBackground() throws Exception {
+                // corre numa thread de trabalho: NÃO mexer em componentes da janela aqui
+                c = leitura.call();                                    // ficheiro ou QR
+                return LicenseServices.verificar(c, new BlockChain()); // lê a cadeia e verifica
+            }
+
+            @Override
+            protected void done() {
+                // corre na thread da janela (EDT): aqui já se pode atualizar a interface
+                try {
+                    LicenseServices.Resultado r = get();
+                    mostrarCredencial(c);
+                    mostrarResultado(r.getEstado().name(), r.getMotivo());
+                } catch (ExecutionException ex) {
+                    Throwable causa = ex.getCause();
+                    if (causa instanceof LicenseServices.CadeiaInvalidaException) {
+                        mostrarErro("A blockchain está corrompida (" + causa.getMessage()
+                                + "). Nenhum resultado é fiável.");
+                    } else {
+                        mostrarErro(causa.getMessage() != null ? causa.getMessage()
+                                : "Erro inesperado: " + causa.getClass().getSimpleName());
+                    }
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                } finally {
+                    btnFicheiro.setEnabled(true);
+                    btnQR.setEnabled(true);
+                }
+            }
+        }.execute();
+    }
+
 
     /**
      * Método que carrega uma credencial (.lic) para a leitura dos dados,
@@ -143,18 +191,14 @@ public class VerificadorUI extends javax.swing.JFrame {
      */
     private void carregarFicheiro() {
         JFileChooser fc = new JFileChooser(".");
-        fc.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter(
-                "Credenciais (*.lic)", "lic"));
+        fc.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("Credenciais (*.lic)", "lic"));
         if (fc.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) {
             return;
         }
-        try {
-            String texto = Files.readString(fc.getSelectedFile().toPath()).trim();
-            processarCredencial(texto);
-        } catch (Exception ex) {
-            mostrarErro("Não foi possível ler o ficheiro.");
-        }
+        File f = fc.getSelectedFile();
+        verificar(() -> lerFicheiro(f));
     }
+
     
     /**
      * Método que carrega uma credencial em QRCode (.png) para a leitura dos dados,
@@ -167,46 +211,24 @@ public class VerificadorUI extends javax.swing.JFrame {
         if (fc.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) {
             return;
         }
-        try {
-            LicenseCredential c = QRUtils.lerQR(fc.getSelectedFile());
-            processarCredencial(c.toBase64());
-        } catch (Exception ex) {
-            mostrarErro(ex.getMessage());
-        }
+        File f = fc.getSelectedFile();
+        verificar(() -> QRUtils.lerQR(f));
     }
-
     
-    /**
-     * Método que recebe o texto da credencial, venha do ficheiro ou do QR e:
-     * 1. Converte o texto num objeto LicenseCredential (fromBase64). Se falhar, o conteúdo
-     * não é uma credencial e chama o mostrarErro.
-     * 2. Chama o mostrarCredencial para mostrar os dados.
-     * 3. Diz o estado da credencial e o motivo
-     * @param texto 
-     */
-    private void processarCredencial(String texto) {
-        // 1. Converter o texto numa credencial
-        LicenseCredential c;
+    private static LicenseCredential lerFicheiro(File f) throws Exception {
+        String texto;
         try {
-            c = LicenseCredential.fromBase64(texto);
+            texto = Files.readString(f.toPath()).trim();
         } catch (Exception ex) {
-            mostrarErro("O conteúdo não é uma credencial válida.");
-            return;
+            throw new Exception("Não foi possível ler o ficheiro.");
         }
-
-        // 2. Mostrar os dados
-        mostrarCredencial(c);
-
-        // 3. Verificar na blockchain (só depois de o c ter valor)
         try {
-            LicenseServices.Resultado r = LicenseServices.verificar(c, new BlockChain());
-            mostrarResultado(r.getEstado().name(), r.getMotivo());
-        } catch (LicenseServices.CadeiaInvalidaException ex) {
-            mostrarErro("A blockchain está corrompida (" + ex.getMessage() + "). Nenhum resultado é fiável.");
+            return LicenseCredential.fromBase64(texto);
         } catch (Exception ex) {
-            mostrarErro("Não foi possível verificar: " + ex.getMessage());
+            throw new Exception("O conteúdo não é uma credencial válida.");
         }
     }
+
     
     /**
      * Escreve na caixa txtCredencial os dados da licença: titular, nº de cédula, tipo, emissor,
