@@ -49,6 +49,10 @@ public class CriarCenarioTeste {
         KeyPair medicos = SecurityUtils.generateKeyPair(2048);
         KeyPair impostor = SecurityUtils.generateKeyPair(2048);   // nunca acreditado
         KeyPair titular = SecurityUtils.generateKeyPair(2048);
+        
+        // Guardar as chaves da Ordem dos Engenheiros em ficheiro, para o EmissorUI
+        SecurityUtils.savePublicKey(engenheiros.getPublic(), "OrdemEngenheiros");
+        SecurityUtils.savePrivateKey(engenheiros.getPrivate(), "OrdemEngenheiros", "123qwe");
 
         // 1. O MASTER acredita dois emissores
         cadeia.addData(new AccreditationRecord("Ordem dos Engenheiros", engenheiros.getPublic(), master).toBase64());
