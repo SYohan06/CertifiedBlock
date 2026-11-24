@@ -1,0 +1,173 @@
+package licenseID.teste;
+
+import core.Block;
+import core.BlockChain;
+import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.security.KeyPair;
+import java.security.PrivateKey;
+import java.security.PublicKey;
+import java.util.ArrayList;
+import java.util.List;
+import licenseID.core.AccreditationRecord;
+import licenseID.core.LicenseCredential;
+import licenseID.core.LicenseRecord;
+import licenseID.core.LicenseStatus;
+import licenseID.core.LicenseServices;
+import utils.SecurityUtils;
+
+/**
+ * Cria uma blockchain de teste com todos os casos do REGRAS.md e gera um
+ * ficheiro .lic por caso na pasta "testes_verificacao/". No fim, verifica
+ * cada um e diz se o resultado é o esperado.
+ *
+ * ATENÇÃO: substitui o blockchain.bc da pasta do projeto (o antigo fica
+ * guardado como blockchain.bc.bak). Correr com Run File.
+ */
+public class CriarCenarioTeste {
+
+    private static final long DIA = 24L * 3600 * 1000;
+    private static final File PASTA = new File("testes_verificacao");
+
+    public static void main(String[] args) throws Exception {
+        long agora = System.currentTimeMillis();
+        PASTA.mkdirs();
+
+        // 0. Começar de uma cadeia nova (guardando a antiga)
+        Path bc = Path.of(BlockChain.FILENAME);
+        if (Files.exists(bc)) {
+            Files.move(bc, Path.of(BlockChain.FILENAME + ".bak"), StandardCopyOption.REPLACE_EXISTING);
+        }
+        BlockChain cadeia = new BlockChain();   // cria o bloco génese (precisa de MASTER.priv)
+
+        PrivateKey master = SecurityUtils.loadPrivateKey("MASTER", "123qwe");
+
+        // Emissores de teste (chaves só em memória)
+        KeyPair engenheiros = SecurityUtils.generateKeyPair(2048);
+        KeyPair medicos = SecurityUtils.generateKeyPair(2048);
+        KeyPair impostor = SecurityUtils.generateKeyPair(2048);   // nunca acreditado
+        KeyPair titular = SecurityUtils.generateKeyPair(2048);
+
+        // 1. O MASTER acredita dois emissores
+        cadeia.addData(new AccreditationRecord("Ordem dos Engenheiros", engenheiros.getPublic(), master).toBase64());
+        cadeia.addData(new AccreditationRecord("Ordem dos Médicos", medicos.getPublic(), master).toBase64());
+
+        // 2. VALIDA: emitida e nada mais
+        LicenseCredential valida = credencial("Ana Silva", "Engenheira Civil", "Ordem dos Engenheiros",
+                agora, agora + 365 * DIA, engenheiros, titular);
+        cadeia.addData(LicenseRecord.emissao(valida, engenheiros.getPublic(), engenheiros.getPrivate()).toBase64());
+        guardar(valida, "valida.lic");
+
+        // 3. REVOGADA: emitida e depois revogada
+        LicenseCredential revogada = credencial("Bruno Costa", "Engenheiro Eletrotécnico", "Ordem dos Engenheiros",
+                agora, agora + 365 * DIA, engenheiros, titular);
+        cadeia.addData(LicenseRecord.emissao(revogada, engenheiros.getPublic(), engenheiros.getPrivate()).toBase64());
+        cadeia.addData(LicenseRecord.revogacao(revogada.getIdLicenca(), engenheiros.getPublic(), engenheiros.getPrivate()).toBase64());
+        guardar(revogada, "revogada.lic");
+
+        // 4. CADUCADA: validade já passou
+        LicenseCredential caducada = credencial("Carla Dias", "Engenheira Química", "Ordem dos Engenheiros",
+                agora - 400 * DIA, agora - 35 * DIA, engenheiros, titular);
+        cadeia.addData(LicenseRecord.emissao(caducada, engenheiros.getPublic(), engenheiros.getPrivate()).toBase64());
+        guardar(caducada, "caducada.lic");
+
+        // 5. SUBSTITUIDA: renovada; a credencial antiga deixa de valer, a nova vale
+        LicenseCredential antiga = credencial("Diogo Reis", "Médico", "Ordem dos Médicos",
+                agora - 400 * DIA, agora - 35 * DIA, medicos, titular);
+        cadeia.addData(LicenseRecord.emissao(antiga, medicos.getPublic(), medicos.getPrivate()).toBase64());
+        LicenseCredential nova = new LicenseCredential(antiga.getIdLicenca(), "Diogo Reis", antiga.getNumeroCedula(),
+                "Médico", "Ordem dos Médicos", agora, agora + 365 * DIA, medicos.getPublic(), titular.getPublic());
+        nova.sign(medicos.getPrivate());
+        cadeia.addData(LicenseRecord.renovacao(nova, medicos.getPublic(), medicos.getPrivate()).toBase64());
+        guardar(antiga, "renovada_versao_antiga.lic");
+        guardar(nova, "renovada_versao_atual.lic");
+
+        // 6. EMISSOR_NAO_ACREDITADO: um "emissor" que o MASTER nunca acreditou
+        LicenseCredential falsa = credencial("Eva Lima", "Engenheira Civil", "Ordem dos Engenheiros",
+                agora, agora + 365 * DIA, impostor, titular);
+        cadeia.addData(LicenseRecord.emissao(falsa, impostor.getPublic(), impostor.getPrivate()).toBase64());
+        guardar(falsa, "emissor_nao_acreditado.lic");
+
+        // 7. DESCONHECIDA: assinada por um emissor acreditado mas nunca registada
+        LicenseCredential naoRegistada = credencial("Filipe Rocha", "Engenheiro Mecânico", "Ordem dos Engenheiros",
+                agora, agora + 365 * DIA, engenheiros, titular);
+        guardar(naoRegistada, "desconhecida.lic");
+
+        // 8. ADULTERADA: outro emissor acreditado (Médicos) "apropria-se" do id da licença válida
+        LicenseCredential roubada = new LicenseCredential(valida.getIdLicenca(), "Ana Silva", valida.getNumeroCedula(),
+                "Médica", "Ordem dos Médicos", agora, agora + 365 * DIA, medicos.getPublic(), titular.getPublic());
+        roubada.sign(medicos.getPrivate());
+        guardar(roubada, "adulterada_outro_emissor.lic");
+
+        System.out.println("\nBlockchain criada com " + cadeia.getChain().size() + " blocos.");
+        System.out.println("Credenciais de teste em: " + PASTA.getAbsolutePath() + "\n");
+
+        // ---- Verificar cada caso
+        BlockChain lida = new BlockChain();   // relê do ficheiro, como a interface faz
+        int falhas = 0;
+        falhas += confirmar("valida.lic", LicenseStatus.VALIDA, lida);
+        falhas += confirmar("revogada.lic", LicenseStatus.REVOGADA, lida);
+        falhas += confirmar("caducada.lic", LicenseStatus.CADUCADA, lida);
+        falhas += confirmar("renovada_versao_antiga.lic", LicenseStatus.SUBSTITUIDA, lida);
+        falhas += confirmar("renovada_versao_atual.lic", LicenseStatus.VALIDA, lida);
+        falhas += confirmar("emissor_nao_acreditado.lic", LicenseStatus.EMISSOR_NAO_ACREDITADO, lida);
+        falhas += confirmar("desconhecida.lic", LicenseStatus.DESCONHECIDA, lida);
+        falhas += confirmar("adulterada_outro_emissor.lic", LicenseStatus.ADULTERADA, lida);
+
+        // ---- Cadeia adulterada: trocar os dados de um bloco tem de ser detetado
+        List<Block> copia = new ArrayList<>(lida.getChain());
+        Block original = copia.get(3);
+        copia.set(3, new Block(original.getPreviousHash(), original.getData() + "x",
+                original.getNonce(), original.getDificulty(), original.getCurrentHash()));
+        try {
+            LicenseServices.validarCadeia(copia);
+            System.out.println("FALHOU  cadeia adulterada não foi detetada");
+            falhas++;
+        } catch (LicenseServices.CadeiaInvalidaException ex) {
+            System.out.println("OK      cadeia adulterada -> " + ex.getMessage());
+        }
+
+        // ---- Emissores acreditados
+        falhas += confirmarBool("Ordem dos Engenheiros acreditada",
+                LicenseServices.isAcreditado(engenheiros.getPublic(), lida), true);
+        falhas += confirmarBool("impostor não acreditado",
+                LicenseServices.isAcreditado(impostor.getPublic(), lida), false);
+        PublicKey chaveMedicos = LicenseServices.getChaveEmissor("Ordem dos Médicos", lida);
+        falhas += confirmarBool("chave da Ordem dos Médicos obtida da cadeia",
+                chaveMedicos != null && java.util.Arrays.equals(
+                        chaveMedicos.getEncoded(), medicos.getPublic().getEncoded()), true);
+
+        System.out.println(falhas == 0 ? "\nTodos os casos deram o resultado esperado."
+                : "\n" + falhas + " caso(s) com resultado inesperado.");
+    }
+
+    private static LicenseCredential credencial(String nome, String tipo, String entidade,
+            long emissao, long validade, KeyPair emissor, KeyPair titular) throws Exception {
+        String cedula = String.valueOf(10000 + (int) (Math.random() * 90000));
+        LicenseCredential c = new LicenseCredential(nome, cedula, tipo, entidade,
+                emissao, validade, emissor.getPublic(), titular.getPublic());
+        c.sign(emissor.getPrivate());
+        return c;
+    }
+
+    private static void guardar(LicenseCredential c, String nome) throws Exception {
+        Files.writeString(new File(PASTA, nome).toPath(), c.toBase64());
+    }
+
+    private static int confirmar(String ficheiro, LicenseStatus esperado, BlockChain bc) throws Exception {
+        LicenseCredential c = LicenseCredential.fromBase64(
+                Files.readString(new File(PASTA, ficheiro).toPath()).trim());
+        LicenseServices.Resultado r = LicenseServices.verificar(c, bc);
+        boolean ok = r.getEstado() == esperado;
+        System.out.printf("%-7s %-30s -> %s%n", ok ? "OK" : "FALHOU", ficheiro, r);
+        return ok ? 0 : 1;
+    }
+
+    private static int confirmarBool(String descricao, boolean obtido, boolean esperado) {
+        boolean ok = obtido == esperado;
+        System.out.printf("%-7s %s%n", ok ? "OK" : "FALHOU", descricao);
+        return ok ? 0 : 1;
+    }
+}
