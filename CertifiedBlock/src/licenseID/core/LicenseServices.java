@@ -270,15 +270,23 @@ public class LicenseServices {
         return registo;
     }
 
+    // ------------------- EMISSÃO ---------------------------------------------
     /**
      * Emite uma licença: assina a credencial e escreve um registo EMISSAO na
-     * cadeia.
+     * cadeia (só o hash da credencial e a chave do emissor; os dados pessoais
+     * ficam fora da cadeia, na credencial).
      *
-     * Verificações (REGRAS.md 4.1): cadeia íntegra; emissor acreditado; o
-     * idLicenca ainda NÃO existe.
+     * Verificações (REGRAS.md 4.1): cadeia íntegra; emissor acreditado pelo
+     * MASTER; ainda não existe nenhuma licença com este id.
      *
-     * ATENÇÃO: minera um bloco (demora). Nas interfaces, chamar num
-     * SwingWorker.
+     * Este método assina a credencial, por isso deve chegar por assinar.
+     *
+     * ATENÇÃO: minera um bloco (demora). Nas interfaces, chamar dentro de um
+     * SwingWorker. Passar uma BlockChain acabada de ler (new BlockChain()).
+     *
+     * @return o registo escrito na cadeia
+     * @throws OperacaoRecusadaException se as regras não permitirem
+     * @throws CadeiaInvalidaException se a cadeia estiver adulterada
      */
     public static LicenseRecord emitir(LicenseCredential c, PublicKey pkEmissor,
             PrivateKey skEmissor, BlockChain bc) throws Exception {
@@ -290,6 +298,12 @@ public class LicenseServices {
         // 2. o emissor está acreditado?
         if (!isAcreditado(pkEmissor, bc)) {
             throw new OperacaoRecusadaException("Emissor não acreditado pelo MASTER.");
+        }
+        // a credencial diz ser deste emissor?
+        PublicKey chaveNaCredencial = Conversion.stringToObject(c.getPkEmissor());
+        if (!mesmaChave(chaveNaCredencial, pkEmissor)) {
+            throw new OperacaoRecusadaException(
+                    "A chave do emissor indicada na credencial não é a que está a ser usada.");
         }
 
         // 3. o idLicenca ainda não existe?
@@ -308,6 +322,119 @@ public class LicenseServices {
         if (!registo.isSignatureValid()) {
             throw new OperacaoRecusadaException(
                     "A chave privada não corresponde à chave pública do emissor.");
+        }
+
+        bc.addData(registo.toBase64());   // minera e grava
+        return registo;
+    }
+
+    // ------------------- RENOVAÇÃO -------------------------------------------
+    /**
+     * Renova uma licença: escreve um registo RENOVACAO na cadeia com o hash da
+     * credencial nova. A credencial antiga passa a SUBSTITUIDA.
+     *
+     * Verificações (REGRAS.md 4.1): cadeia íntegra; emissor acreditado; a
+     * licença existe; quem renova é o emissor da emissão; a licença não foi
+     * revogada. Uma licença CADUCADA pode ser renovada (é para isso que serve).
+     *
+     * A credencial nova traz o mesmo idLicenca e as datas atualizadas. É este
+     * método que a assina (como no emitir), por isso deve chegar por assinar.
+     *
+     * ATENÇÃO: minera um bloco (demora). Nas interfaces, chamar dentro de um
+     * SwingWorker. Passar uma BlockChain acabada de ler (new BlockChain()).
+     *
+     * @return o registo escrito na cadeia
+     * @throws OperacaoRecusadaException se as regras não permitirem
+     * @throws CadeiaInvalidaException se a cadeia estiver adulterada
+     */
+    public static LicenseRecord renovar(LicenseCredential nova, PublicKey pkEmissor,
+            PrivateKey skEmissor, BlockChain bc) throws Exception {
+        List<Block> cadeia = bc.getChain();
+
+        // 1. cadeia íntegra
+        validarCadeia(cadeia);
+
+        // 2. emissor acreditado (o mesmo método que o emitir usa)
+        if (!isAcreditado(pkEmissor, bc)) {
+            throw new OperacaoRecusadaException("Emissor não acreditado pelo MASTER.");
+        }
+        // 2b. a credencial diz ser deste emissor?
+        PublicKey chaveNaCredencial = Conversion.stringToObject(nova.getPkEmissor());
+        if (!mesmaChave(chaveNaCredencial, pkEmissor)) {
+            throw new OperacaoRecusadaException(
+                    "A chave do emissor indicada na credencial não é a que está a ser usada.");
+        }
+
+        // 3. a licença existe?
+        List<Posicionado<LicenseRecord>> registos = new ArrayList<>();
+        lerRegistos(cadeia, null, new ArrayList<>(), registos);   // aqui não interessam as acreditações
+        LicencaNaCadeia lic = analisarLicenca(nova.getIdLicenca(), registos);
+        if (lic == null) {
+            throw new OperacaoRecusadaException("Não existe nenhuma licença com o id "
+                    + nova.getIdLicenca() + ".");
+        }
+
+        // 4. quem renova é o emissor original?
+        if (!mesmaChave(lic.chaveEmissor, pkEmissor)) {
+            throw new OperacaoRecusadaException("Só a entidade que emitiu esta licença a pode renovar.");
+        }
+
+        // 5. ainda não foi revogada? (caducada pode renovar)
+        if (lic.revogacao != null) {
+            throw new OperacaoRecusadaException("Esta licença foi revogada e não pode ser renovada.");
+        }
+
+        // 6. assina a credencial nova e cria o registo assinado; confirma que
+        //    as duas chaves são do mesmo par
+        nova.sign(skEmissor);
+        LicenseRecord registo = LicenseRecord.renovacao(nova, pkEmissor, skEmissor);
+        if (!registo.isSignatureValid()) {
+            throw new OperacaoRecusadaException(
+                    "A chave privada não corresponde à chave pública do emissor.");
+        }
+
+        bc.addData(registo.toBase64());   // minera e grava
+        return registo;
+    }
+    
+    // ------------------- ACREDITAÇÃO -----------------------------------------
+
+    /**
+     * Acredita um emissor: o MASTER escreve na cadeia um registo ACREDITACAO a
+     * declarar que a chave pkEmissor pertence a nomeEntidade e pode emitir.
+     *
+     * Verificações: cadeia íntegra; a chave ainda não está acreditada; o nome
+     * ainda não está em uso por outra chave; a chave privada é a do MASTER
+     * (a assinatura do registo confere com o ficheiro MASTER.pub).
+     *
+     * ATENÇÃO: minera um bloco (demora). Nas interfaces, chamar dentro de um
+     * SwingWorker. Passar uma BlockChain acabada de ler (new BlockChain()).
+     *
+     * @return o registo escrito na cadeia
+     * @throws OperacaoRecusadaException se as regras não permitirem
+     * @throws CadeiaInvalidaException se a cadeia estiver adulterada
+     */
+    public static AccreditationRecord acreditar(String nomeEntidade, PublicKey pkEmissor,
+            PrivateKey skMaster, BlockChain bc) throws Exception {
+
+        // 1. cadeia íntegra
+        validarCadeia(bc.getChain());
+
+        // 2. esta chave já está acreditada?
+        if (isAcreditado(pkEmissor, bc)) {
+            throw new OperacaoRecusadaException("Esta chave já está acreditada.");
+        }
+
+        // 3. este nome já está em uso por outra chave?
+        if (getChaveEmissor(nomeEntidade, bc) != null) {
+            throw new OperacaoRecusadaException("O nome \"" + nomeEntidade + "\" já está acreditado.");
+        }
+
+        // 4. cria o registo e confirma que quem assinou foi o MASTER
+        AccreditationRecord registo = new AccreditationRecord(nomeEntidade, pkEmissor, skMaster);
+        PublicKey master = SecurityUtils.loadPublicKey(MASTER_KEY);
+        if (!registo.isSignatureValid(master)) {
+            throw new OperacaoRecusadaException("Só o MASTER pode acreditar emissores.");
         }
 
         bc.addData(registo.toBase64());   // minera e grava
