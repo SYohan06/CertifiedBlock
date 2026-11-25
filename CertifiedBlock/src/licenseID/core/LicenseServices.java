@@ -396,6 +396,50 @@ public class LicenseServices {
         bc.addData(registo.toBase64());   // minera e grava
         return registo;
     }
+    
+    // ------------------- ACREDITAÇÃO -----------------------------------------
+
+    /**
+     * Acredita um emissor: o MASTER escreve na cadeia um registo ACREDITACAO a
+     * declarar que a chave pkEmissor pertence a nomeEntidade e pode emitir.
+     *
+     * Verificações: cadeia íntegra; a chave ainda não está acreditada; o nome
+     * ainda não está em uso por outra chave; a chave privada é a do MASTER
+     * (a assinatura do registo confere com o ficheiro MASTER.pub).
+     *
+     * ATENÇÃO: minera um bloco (demora). Nas interfaces, chamar dentro de um
+     * SwingWorker. Passar uma BlockChain acabada de ler (new BlockChain()).
+     *
+     * @return o registo escrito na cadeia
+     * @throws OperacaoRecusadaException se as regras não permitirem
+     * @throws CadeiaInvalidaException se a cadeia estiver adulterada
+     */
+    public static AccreditationRecord acreditar(String nomeEntidade, PublicKey pkEmissor,
+            PrivateKey skMaster, BlockChain bc) throws Exception {
+
+        // 1. cadeia íntegra
+        validarCadeia(bc.getChain());
+
+        // 2. esta chave já está acreditada?
+        if (isAcreditado(pkEmissor, bc)) {
+            throw new OperacaoRecusadaException("Esta chave já está acreditada.");
+        }
+
+        // 3. este nome já está em uso por outra chave?
+        if (getChaveEmissor(nomeEntidade, bc) != null) {
+            throw new OperacaoRecusadaException("O nome \"" + nomeEntidade + "\" já está acreditado.");
+        }
+
+        // 4. cria o registo e confirma que quem assinou foi o MASTER
+        AccreditationRecord registo = new AccreditationRecord(nomeEntidade, pkEmissor, skMaster);
+        PublicKey master = SecurityUtils.loadPublicKey(MASTER_KEY);
+        if (!registo.isSignatureValid(master)) {
+            throw new OperacaoRecusadaException("Só o MASTER pode acreditar emissores.");
+        }
+
+        bc.addData(registo.toBase64());   // minera e grava
+        return registo;
+    }
 
     /**
      * Confirma que nenhum bloco foi alterado, removido ou reordenado: cada

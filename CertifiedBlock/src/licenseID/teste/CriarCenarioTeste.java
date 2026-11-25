@@ -278,6 +278,41 @@ public class CriarCenarioTeste {
         falhas += confirmarRecusa("renovar com chaves diferentes das da credencial",
                 () -> LicenseServices.renovar(mkRenovar, medicos.getPublic(), medicos.getPrivate(), new BlockChain()));
 
+        // ---- LicenseServices.acreditar
+        System.out.println();
+        KeyPair arquitetos = SecurityUtils.generateKeyPair(2048);
+
+// 1. acreditação aceite: o MASTER acredita uma entidade nova
+        falhas += confirmarBool("antes de acreditar, Arquitetos não está acreditada",
+                !LicenseServices.isAcreditado(arquitetos.getPublic(), new BlockChain()), true);
+        int blocosAntesAcreditar = new BlockChain().getChain().size();
+        LicenseServices.acreditar("Ordem dos Arquitetos", arquitetos.getPublic(), master, new BlockChain());
+        falhas += confirmarBool("acreditação aceite e escrita num bloco novo",
+                new BlockChain().getChain().size() == blocosAntesAcreditar + 1, true);
+        falhas += confirmarBool("depois de acreditar, Arquitetos está acreditada",
+                LicenseServices.isAcreditado(arquitetos.getPublic(), new BlockChain()), true);
+
+// 2. a mesma chave outra vez
+        falhas += confirmarRecusa("acreditar uma chave já acreditada",
+                () -> LicenseServices.acreditar("Outro Nome", arquitetos.getPublic(), master, new BlockChain()));
+
+// 3. um nome já em uso, com chave diferente
+        KeyPair outraChave = SecurityUtils.generateKeyPair(2048);
+        falhas += confirmarRecusa("acreditar um nome já em uso",
+                () -> LicenseServices.acreditar("Ordem dos Engenheiros", outraChave.getPublic(), master, new BlockChain()));
+
+// 4. quem não é o MASTER não pode acreditar (assina com a chave do impostor)
+        falhas += confirmarRecusa("acreditar sem ser o MASTER",
+                () -> LicenseServices.acreditar("Ordem dos Veterinários", outraChave.getPublic(), impostor.getPrivate(), new BlockChain()));
+
+// 5. quem acaba de ser acreditado já pode emitir
+        LicenseCredential daArq = new LicenseCredential("Sofia Neves", "77777", "Arquiteta",
+                "Ordem dos Arquitetos", agora, agora + 365 * DIA,
+                arquitetos.getPublic(), titular.getPublic());
+        LicenseServices.emitir(daArq, arquitetos.getPublic(), arquitetos.getPrivate(), new BlockChain());
+        guardar(daArq, "arquitetos.lic");
+        falhas += confirmarVerificar("emitida por uma entidade acreditada depois", "arquitetos.lic", LicenseStatus.VALIDA);
+
         System.out.println(falhas == 0 ? "\nTodos os casos deram o resultado esperado."
                 : "\n" + falhas + " caso(s) com resultado inesperado.");
     }
