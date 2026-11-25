@@ -2,6 +2,7 @@ package licenseID.teste;
 
 import core.Block;
 import core.BlockChain;
+import core.MinerPOW;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -20,8 +21,8 @@ import utils.SecurityUtils;
 
 /**
  * Cria uma blockchain de teste com todos os casos do REGRAS.md e gera um
- * ficheiro .lic por caso na pasta "testes_verificacao/". No fim, verifica
- * cada um e diz se o resultado é o esperado.
+ * ficheiro .lic por caso na pasta "testes_verificacao/". No fim, verifica cada
+ * um e diz se o resultado é o esperado.
  *
  * ATENÇÃO: substitui o blockchain.bc da pasta do projeto (o antigo fica
  * guardado como blockchain.bc.bak). Correr com Run File.
@@ -49,7 +50,7 @@ public class CriarCenarioTeste {
         KeyPair medicos = SecurityUtils.generateKeyPair(2048);
         KeyPair impostor = SecurityUtils.generateKeyPair(2048);   // nunca acreditado
         KeyPair titular = SecurityUtils.generateKeyPair(2048);
-        
+
         // Guardar as chaves da Ordem dos Engenheiros em ficheiro, para o EmissorUI
         SecurityUtils.savePublicKey(engenheiros.getPublic(), "OrdemEngenheiros");
         SecurityUtils.savePrivateKey(engenheiros.getPrivate(), "OrdemEngenheiros", "123qwe");
@@ -104,7 +105,7 @@ public class CriarCenarioTeste {
                 "Médica", "Ordem dos Médicos", agora, agora + 365 * DIA, medicos.getPublic(), titular.getPublic());
         roubada.sign(medicos.getPrivate());
         guardar(roubada, "adulterada_outro_emissor.lic");
-        
+
         // 9. Licença que vai ser revogada pelo LicenseServices.revogar (no fim do teste)
         LicenseCredential aRevogar = credencial("Gil Matos", "Engenheiro Civil", "Ordem dos Engenheiros",
                 agora, agora + 365 * DIA, engenheiros, titular);
@@ -125,8 +126,6 @@ public class CriarCenarioTeste {
         falhas += confirmar("emissor_nao_acreditado.lic", LicenseStatus.EMISSOR_NAO_ACREDITADO, lida);
         falhas += confirmar("desconhecida.lic", LicenseStatus.DESCONHECIDA, lida);
         falhas += confirmar("adulterada_outro_emissor.lic", LicenseStatus.ADULTERADA, lida);
-        
-        
 
         // ---- Cadeia adulterada: trocar os dados de um bloco tem de ser detetado
         List<Block> copia = new ArrayList<>(lida.getChain());
@@ -141,6 +140,22 @@ public class CriarCenarioTeste {
             System.out.println("OK      cadeia adulterada -> " + ex.getMessage());
         }
 
+        // ---- Cadeia com um bloco de dificuldade errada (dificuldade 1 em vez de 3)
+        List<Block> copia2 = new ArrayList<>(lida.getChain());
+        Block orig2 = copia2.get(copia2.size() - 1);
+        String prev2 = orig2.getPreviousHash();
+        String dados2 = orig2.getData();
+        int nonce2 = MinerPOW.getNonce(prev2 + dados2 + 1, 1);
+        String hash2 = SecurityUtils.getHash(prev2 + dados2 + 1 + nonce2);
+        copia2.set(copia2.size() - 1, new Block(prev2, dados2, nonce2, 1, hash2));
+        try {
+            LicenseServices.validarCadeia(copia2);
+            System.out.println("FALHOU  dificuldade errada não foi detetada");
+            falhas++;
+        } catch (LicenseServices.CadeiaInvalidaException ex) {
+            System.out.println("OK      dificuldade errada -> " + ex.getMessage());
+        }
+
         // ---- Emissores acreditados
         falhas += confirmarBool("Ordem dos Engenheiros acreditada",
                 LicenseServices.isAcreditado(engenheiros.getPublic(), lida), true);
@@ -151,7 +166,7 @@ public class CriarCenarioTeste {
                 chaveMedicos != null && java.util.Arrays.equals(
                         chaveMedicos.getEncoded(), medicos.getPublic().getEncoded()), true);
 
-                // ---- LicenseServices.revogar
+        // ---- LicenseServices.revogar
         System.out.println();
         String idRevogar = aRevogar.getIdLicenca();
         falhas += confirmarVerificar("antes de revogar", "revogada_pelo_servico.lic", LicenseStatus.VALIDA);
@@ -171,7 +186,7 @@ public class CriarCenarioTeste {
         falhas += confirmarRecusa("revogar a mesma licença outra vez",
                 () -> LicenseServices.revogar(idRevogar, engenheiros.getPublic(), engenheiros.getPrivate(), new BlockChain()));
         falhas += confirmarVerificar("as outras licenças não mudaram", "valida.lic", LicenseStatus.VALIDA);
-        
+
         System.out.println(falhas == 0 ? "\nTodos os casos deram o resultado esperado."
                 : "\n" + falhas + " caso(s) com resultado inesperado.");
     }
@@ -198,9 +213,11 @@ public class CriarCenarioTeste {
         return ok ? 0 : 1;
     }
 
-    
-    /** Uma operação que as regras têm de recusar. */
+    /**
+     * Uma operação que as regras têm de recusar.
+     */
     private interface Operacao {
+
         void executar() throws Exception;
     }
 
@@ -218,12 +235,14 @@ public class CriarCenarioTeste {
         }
     }
 
-    /** Verifica um .lic contra a cadeia acabada de ler do ficheiro. */
+    /**
+     * Verifica um .lic contra a cadeia acabada de ler do ficheiro.
+     */
     private static int confirmarVerificar(String descricao, String ficheiro, LicenseStatus esperado) throws Exception {
         System.out.print("(" + descricao + ") ");
         return confirmar(ficheiro, esperado, new BlockChain());
     }
-    
+
     private static int confirmarBool(String descricao, boolean obtido, boolean esperado) {
         boolean ok = obtido == esperado;
         System.out.printf("%-7s %s%n", ok ? "OK" : "FALHOU", descricao);
