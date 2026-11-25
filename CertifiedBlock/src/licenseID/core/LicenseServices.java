@@ -16,26 +16,30 @@ import utils.Conversion;
 import utils.SecurityUtils;
 
 /**
- * Serviço central das licenças: responde às perguntas sobre a cadeia
- * (estado de uma licença, emissores acreditados, cadeia válida) e, mais
- * tarde, escreve nela (emitir, renovar, revogar, acreditar).
+ * Serviço central das licenças: responde às perguntas sobre a cadeia (estado de
+ * uma licença, emissores acreditados, cadeia válida) e, mais tarde, escreve
+ * nela (emitir, renovar, revogar, acreditar).
  *
  * Feito até agora (leitura): verificar, validarCadeia, isAcreditado,
- * getChaveEmissor. A verificação segue a ordem de docs/REGRAS.md, secção 4:
- * a primeira verificação que falha decide o resultado.
+ * getChaveEmissor. A verificação segue a ordem de docs/REGRAS.md, secção 4: a
+ * primeira verificação que falha decide o resultado.
  *
  * Por fazer (escrita, ver REGRAS.md 4.1): emitir, renovar, revogar, acreditar,
  * getUltimoRegisto, getHistorico.
  */
 public class LicenseServices {
 
-    /** Ficheiro da chave pública do MASTER, a âncora de confiança. */
+    /**
+     * Ficheiro da chave pública do MASTER, a âncora de confiança.
+     */
     public static final String MASTER_KEY = "MASTER";
 
-    private static final DateTimeFormatter DATA =
-            DateTimeFormatter.ofPattern("dd/MM/yyyy").withZone(ZoneId.systemDefault());
+    private static final DateTimeFormatter DATA
+            = DateTimeFormatter.ofPattern("dd/MM/yyyy").withZone(ZoneId.systemDefault());
 
-    /** Estado + frase explicativa, para mostrar ao verificador. */
+    /**
+     * Estado + frase explicativa, para mostrar ao verificador.
+     */
     public static class Resultado {
 
         private final LicenseStatus estado;
@@ -46,8 +50,13 @@ public class LicenseServices {
             this.motivo = motivo;
         }
 
-        public LicenseStatus getEstado() { return estado; }
-        public String getMotivo() { return motivo; }
+        public LicenseStatus getEstado() {
+            return estado;
+        }
+
+        public String getMotivo() {
+            return motivo;
+        }
 
         @Override
         public String toString() {
@@ -55,31 +64,39 @@ public class LicenseServices {
         }
     }
 
-    /** A cadeia foi adulterada: nenhum resultado é fiável (REGRAS.md, secção 5). */
+    /**
+     * A cadeia foi adulterada: nenhum resultado é fiável (REGRAS.md, secção 5).
+     */
     public static class CadeiaInvalidaException extends Exception {
+
         public CadeiaInvalidaException(String msg) {
             super(msg);
         }
     }
-    
-     /** As regras não permitem a operação (REGRAS.md, secção 4.1); a mensagem diz porquê. */
+
+    /**
+     * As regras não permitem a operação (REGRAS.md, secção 4.1); a mensagem diz
+     * porquê.
+     */
     public static class OperacaoRecusadaException extends Exception {
+
         public OperacaoRecusadaException(String msg) {
             super(msg);
         }
     }
 
     // ---------------------------------------------------------------- ACREDITAÇÃO
-
-    /** A chave está acreditada pelo MASTER em algum ponto da cadeia? */
+    /**
+     * A chave está acreditada pelo MASTER em algum ponto da cadeia?
+     */
     public static boolean isAcreditado(PublicKey chaveEmissor, BlockChain bc) throws Exception {
         return getAcreditacao(chaveEmissor, bc) != null;
     }
 
     /**
-     * Chave pública de um emissor acreditado, pelo nome da entidade
-     * (ex: "Ordem dos Engenheiros"). Devolve null se não estiver acreditado.
-     * A chave vem sempre da CADEIA, nunca de dentro de uma credencial.
+     * Chave pública de um emissor acreditado, pelo nome da entidade (ex: "Ordem
+     * dos Engenheiros"). Devolve null se não estiver acreditado. A chave vem
+     * sempre da CADEIA, nunca de dentro de uma credencial.
      */
     public static PublicKey getChaveEmissor(String nomeEntidade, BlockChain bc) throws Exception {
         PublicKey master = SecurityUtils.loadPublicKey(MASTER_KEY);
@@ -93,7 +110,10 @@ public class LicenseServices {
         return null;
     }
 
-    /** Registo de acreditação desta chave (útil para obter o nome da entidade), ou null. */
+    /**
+     * Registo de acreditação desta chave (útil para obter o nome da entidade),
+     * ou null.
+     */
     public static AccreditationRecord getAcreditacao(PublicKey chaveEmissor, BlockChain bc) throws Exception {
         PublicKey master = SecurityUtils.loadPublicKey(MASTER_KEY);
         List<Posicionado<AccreditationRecord>> acreditacoes = new ArrayList<>();
@@ -103,14 +123,18 @@ public class LicenseServices {
     }
 
     // ---------------------------------------------------------------- VERIFICAÇÃO
-
-    /** Versão para a interface: lê a chave do MASTER do ficheiro e usa a hora atual. */
+    /**
+     * Versão para a interface: lê a chave do MASTER do ficheiro e usa a hora
+     * atual.
+     */
     public static Resultado verificar(LicenseCredential c, BlockChain bc) throws Exception {
         PublicKey master = SecurityUtils.loadPublicKey(MASTER_KEY);
         return verificar(c, bc.getChain(), master, System.currentTimeMillis());
     }
 
-    /** Versão completa (útil para testes: cadeia, MASTER e "agora" explícitos). */
+    /**
+     * Versão completa (útil para testes: cadeia, MASTER e "agora" explícitos).
+     */
     public static Resultado verificar(LicenseCredential c, List<Block> cadeia,
             PublicKey chaveMaster, long agora) throws Exception {
 
@@ -142,7 +166,7 @@ public class LicenseServices {
                     + "depois de ser emitida por " + emissor + ".");
         }
 
-         // 4. O idLicenca existe na cadeia? (conta só a PRIMEIRA emissão)
+        // 4. O idLicenca existe na cadeia? (conta só a PRIMEIRA emissão)
         LicencaNaCadeia lic = analisarLicenca(c.getIdLicenca(), registos);
         if (lic == null) {
             return new Resultado(LicenseStatus.DESCONHECIDA,
@@ -181,7 +205,7 @@ public class LicenseServices {
             return new Resultado(LicenseStatus.ADULTERADA,
                     "A credencial não corresponde a nenhum registo desta licença na blockchain.");
         }
-        
+
         // 7. Já caducou?
         String validade = DATA.format(Instant.ofEpochMilli(c.getDataValidade()));
         if (c.isExpired(agora)) {
@@ -193,17 +217,14 @@ public class LicenseServices {
                 "Emitida por " + emissor + ", válida até " + validade + ".");
     }
 
-    
     // ------------------- REVOGAÇÃO -------------------------------------------
-    
-
     /**
      * Revoga uma licença: escreve um registo REVOGACAO na cadeia.
      *
      * Verificações (REGRAS.md 4.1): cadeia íntegra; a licença existe; quem
-     * revoga é o emissor da emissão; a licença ainda não foi revogada.
-     * NÃO exige que o emissor continue acreditado (revogar é uma ação
-     * protetora: quem perdeu a acreditação pode sempre cancelar o que emitiu).
+     * revoga é o emissor da emissão; a licença ainda não foi revogada. NÃO
+     * exige que o emissor continue acreditado (revogar é uma ação protetora:
+     * quem perdeu a acreditação pode sempre cancelar o que emitiu).
      *
      * ATENÇÃO: minera um bloco (demora). Nas interfaces, chamar dentro de um
      * SwingWorker. Passar uma BlockChain acabada de ler (new BlockChain()).
@@ -248,40 +269,80 @@ public class LicenseServices {
         bc.addData(registo.toBase64());   // minera e grava
         return registo;
     }
-    
-    
-    
-    
-    
+
     /**
-     * Confirma que nenhum bloco foi alterado, removido ou reordenado:
-     * cada bloco é válido (hash e prova de trabalho) e aponta para o anterior.
+     * Emite uma licença: assina a credencial e escreve um registo EMISSAO na
+     * cadeia.
+     *
+     * Verificações (REGRAS.md 4.1): cadeia íntegra; emissor acreditado; o
+     * idLicenca ainda NÃO existe.
+     *
+     * ATENÇÃO: minera um bloco (demora). Nas interfaces, chamar num
+     * SwingWorker.
+     */
+    public static LicenseRecord emitir(LicenseCredential c, PublicKey pkEmissor,
+            PrivateKey skEmissor, BlockChain bc) throws Exception {
+        List<Block> cadeia = bc.getChain();
+
+        // 1. cadeia íntegra
+        validarCadeia(cadeia);
+
+        // 2. o emissor está acreditado?
+        if (!isAcreditado(pkEmissor, bc)) {
+            throw new OperacaoRecusadaException("Emissor não acreditado pelo MASTER.");
+        }
+
+        // 3. o idLicenca ainda não existe?
+        List<Posicionado<LicenseRecord>> registos = new ArrayList<>();
+        lerRegistos(cadeia, null, new ArrayList<>(), registos);
+        LicencaNaCadeia existente = analisarLicenca(c.getIdLicenca(), registos);
+        if (existente != null) {
+            throw new OperacaoRecusadaException("Já existe uma licença com o id " + c.getIdLicenca() + ".");
+        }
+
+        // 4. o emissor assina a credencial
+        c.sign(skEmissor);
+
+        // 5. cria o registo assinado e confirma que as duas chaves são do mesmo par
+        LicenseRecord registo = LicenseRecord.emissao(c, pkEmissor, skEmissor);
+        if (!registo.isSignatureValid()) {
+            throw new OperacaoRecusadaException(
+                    "A chave privada não corresponde à chave pública do emissor.");
+        }
+
+        bc.addData(registo.toBase64());   // minera e grava
+        return registo;
+    }
+
+    /**
+     * Confirma que nenhum bloco foi alterado, removido ou reordenado: cada
+     * bloco é válido (hash e prova de trabalho) e aponta para o anterior.
      */
     public static void validarCadeia(List<Block> cadeia) throws CadeiaInvalidaException {
-    if (cadeia == null || cadeia.isEmpty()) {
-        throw new CadeiaInvalidaException("A blockchain está vazia.");
+        if (cadeia == null || cadeia.isEmpty()) {
+            throw new CadeiaInvalidaException("A blockchain está vazia.");
+        }
+        for (int i = 0; i < cadeia.size(); i++) {
+            Block b = cadeia.get(i);
+            if (!b.isValid()) {
+                throw new CadeiaInvalidaException("O bloco " + i + " foi alterado "
+                        + "(hash ou prova de trabalho inválidos).");
+            }
+            if (b.getDificulty() != BlockChain.DIFICULTY) {
+                throw new CadeiaInvalidaException("O bloco " + i + " tem dificuldade "
+                        + b.getDificulty() + " em vez de " + BlockChain.DIFICULTY + ".");
+            }
+            if (i > 0 && !b.getPreviousHash().equals(cadeia.get(i - 1).getCurrentHash())) {
+                throw new CadeiaInvalidaException("O bloco " + i
+                        + " não está ligado ao bloco anterior.");
+            }
+        }
     }
-    for (int i = 0; i < cadeia.size(); i++) {
-        Block b = cadeia.get(i);
-        if (!b.isValid()) {
-            throw new CadeiaInvalidaException("O bloco " + i + " foi alterado "
-                    + "(hash ou prova de trabalho inválidos).");
-        }
-        if (b.getDificulty() != BlockChain.DIFICULTY) {
-            throw new CadeiaInvalidaException("O bloco " + i + " tem dificuldade "
-                    + b.getDificulty() + " em vez de " + BlockChain.DIFICULTY + ".");
-        }
-        if (i > 0 && !b.getPreviousHash().equals(cadeia.get(i - 1).getCurrentHash())) {
-            throw new CadeiaInvalidaException("O bloco " + i
-                    + " não está ligado ao bloco anterior.");
-        }
-    }
-}
 
     // ---------------------------------------------------------------- auxiliares
-    
     // Para a revogação
     private static class LicencaNaCadeia {
+
         Posicionado<LicenseRecord> emissao;          // a PRIMEIRA emissão com este id
         PublicKey chaveEmissor;                      // quem a emitiu (só ele pode mexer nela)
         Posicionado<LicenseRecord> revogacao;        // null se não foi revogada
@@ -330,11 +391,12 @@ public class LicenseServices {
         }
         return lic;
     }
-    
-    
 
-    /** Um registo e a posição (índice do bloco) em que aparece na cadeia. */
+    /**
+     * Um registo e a posição (índice do bloco) em que aparece na cadeia.
+     */
     private static class Posicionado<T> {
+
         final T valor;
         final int posicao;
 
@@ -366,7 +428,9 @@ public class LicenseServices {
         }
     }
 
-    /** Primeira acreditação (válida) desta chave. */
+    /**
+     * Primeira acreditação (válida) desta chave.
+     */
     private static Posicionado<AccreditationRecord> procurarAcreditacao(
             List<Posicionado<AccreditationRecord>> acreditacoes, PublicKey chave) throws Exception {
         for (Posicionado<AccreditationRecord> a : acreditacoes) {
@@ -377,7 +441,9 @@ public class LicenseServices {
         return null;
     }
 
-    /** Compara chaves pelo conteúdo (não pela forma como foram serializadas). */
+    /**
+     * Compara chaves pelo conteúdo (não pela forma como foram serializadas).
+     */
     private static boolean mesmaChave(PublicKey a, PublicKey b) {
         return a != null && b != null && Arrays.equals(a.getEncoded(), b.getEncoded());
     }

@@ -187,6 +187,33 @@ public class CriarCenarioTeste {
                 () -> LicenseServices.revogar(idRevogar, engenheiros.getPublic(), engenheiros.getPrivate(), new BlockChain()));
         falhas += confirmarVerificar("as outras licenças não mudaram", "valida.lic", LicenseStatus.VALIDA);
 
+        // ---- LicenseServices.emitir
+        System.out.println();
+// credencial nova, AINDA SEM ASSINAR (é o emitir que a assina)
+        LicenseCredential nova2 = new LicenseCredential("Hugo Pinto", "12345", "Engenheiro Informático",
+                "Ordem dos Engenheiros", agora, agora + 365 * DIA,
+                engenheiros.getPublic(), titular.getPublic());
+
+// 1. emissão aceite: escreve um bloco novo
+        int blocosAntesEmitir = new BlockChain().getChain().size();
+        LicenseServices.emitir(nova2, engenheiros.getPublic(), engenheiros.getPrivate(), new BlockChain());
+        falhas += confirmarBool("emissão aceite e escrita num bloco novo",
+                new BlockChain().getChain().size() == blocosAntesEmitir + 1, true);
+
+// 2. a credencial emitida tem de ser VÁLIDA
+        guardar(nova2, "emitida_pelo_servico.lic");
+        falhas += confirmarVerificar("depois de emitir", "emitida_pelo_servico.lic", LicenseStatus.VALIDA);
+
+// 3. emitir a mesma credencial outra vez tem de ser recusado
+        falhas += confirmarRecusa("emitir um id que já existe",
+                () -> LicenseServices.emitir(nova2, engenheiros.getPublic(), engenheiros.getPrivate(), new BlockChain()));
+        // emitir com um emissor NÃO acreditado
+        LicenseCredential doImpostor = new LicenseCredential("Rui Costa", "54321", "Engenheiro Civil",
+                "Ordem Falsa", agora, agora + 365 * DIA,
+                impostor.getPublic(), titular.getPublic());
+        falhas += confirmarRecusa("emitir com emissor não acreditado",
+                () -> LicenseServices.emitir(doImpostor, impostor.getPublic(), impostor.getPrivate(), new BlockChain()));
+
         System.out.println(falhas == 0 ? "\nTodos os casos deram o resultado esperado."
                 : "\n" + falhas + " caso(s) com resultado inesperado.");
     }
