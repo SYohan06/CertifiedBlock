@@ -313,6 +313,34 @@ public class CriarCenarioTeste {
         guardar(daArq, "arquitetos.lic");
         falhas += confirmarVerificar("emitida por uma entidade acreditada depois", "arquitetos.lic", LicenseStatus.VALIDA);
 
+        // ---- filtro de desserialização: um objeto que NÃO é uma credencial tem de ser rejeitado
+        System.out.println();
+        String estranho = utils.Conversion.objectToString(new java.util.ArrayList<String>());
+        boolean rejeitou = false;
+        try {
+            LicenseCredential.fromBase64(estranho);
+        } catch (java.io.InvalidClassException ex) {
+            rejeitou = true;   // o filtro barrou o ArrayList antes de o construir
+        }
+        falhas += confirmarBool("ler um objeto que não é credencial (filtro)", rejeitou, true);
+
+        // ---- duas cópias desatualizadas da cadeia: nenhum bloco se pode perder
+        System.out.println();
+        BlockChain copiaA = new BlockChain();
+        BlockChain copiaB = new BlockChain();   // lida ANTES de A gravar
+        LicenseCredential credA = new LicenseCredential("Ana Dias", "20001", "Engenheiro Civil",
+                "Ordem dos Engenheiros", agora, agora + 365 * DIA,
+                engenheiros.getPublic(), titular.getPublic());
+        LicenseCredential credB = new LicenseCredential("Bruno Reis", "20002", "Engenheiro Civil",
+                "Ordem dos Engenheiros", agora, agora + 365 * DIA,
+                engenheiros.getPublic(), titular.getPublic());
+        LicenseServices.emitir(credA, engenheiros.getPublic(), engenheiros.getPrivate(), copiaA);
+        LicenseServices.emitir(credB, engenheiros.getPublic(), engenheiros.getPrivate(), copiaB);
+        guardar(credA, "concorrencia_A.lic");
+        guardar(credB, "concorrencia_B.lic");
+        falhas += confirmarVerificar("cópia desatualizada: licença A não se perdeu", "concorrencia_A.lic", LicenseStatus.VALIDA);
+        falhas += confirmarVerificar("cópia desatualizada: licença B", "concorrencia_B.lic", LicenseStatus.VALIDA);
+
         System.out.println(falhas == 0 ? "\nTodos os casos deram o resultado esperado."
                 : "\n" + falhas + " caso(s) com resultado inesperado.");
     }
