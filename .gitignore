@@ -26,3 +26,8 @@ replay_pid*
 /CertifiedBlock/build/
 /CertifiedBlock/dist/
 !CertifiedBlock/lib/*.jar
+blockchain.bc
+blockchain.bc.bak
+*.lic
+testes_verificacao/
+OrdemEngenheiros.*
