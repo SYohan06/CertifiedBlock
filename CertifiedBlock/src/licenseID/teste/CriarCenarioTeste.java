@@ -313,6 +313,17 @@ public class CriarCenarioTeste {
         guardar(daArq, "arquitetos.lic");
         falhas += confirmarVerificar("emitida por uma entidade acreditada depois", "arquitetos.lic", LicenseStatus.VALIDA);
 
+        // ---- filtro de desserialização: um objeto que NÃO é uma credencial tem de ser rejeitado
+        System.out.println();
+        String estranho = utils.Conversion.objectToString(new java.util.ArrayList<String>());
+        boolean rejeitou = false;
+        try {
+            LicenseCredential.fromBase64(estranho);
+        } catch (java.io.InvalidClassException ex) {
+            rejeitou = true;   // o filtro barrou o ArrayList antes de o construir
+        }
+        falhas += confirmarBool("ler um objeto que não é credencial (filtro)", rejeitou, true);
+
         System.out.println(falhas == 0 ? "\nTodos os casos deram o resultado esperado."
                 : "\n" + falhas + " caso(s) com resultado inesperado.");
     }
