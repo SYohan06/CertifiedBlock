@@ -264,6 +264,19 @@ public class CriarCenarioTeste {
         LicenseServices.renovar(rnCaducada, engenheiros.getPublic(), engenheiros.getPrivate(), new BlockChain());
         guardar(rnCaducada, "caducada_renovada.lic");
         falhas += confirmarVerificar("renovar uma caducada (nova)", "caducada_renovada.lic", LicenseStatus.VALIDA);
+//7. credencial que diz ser de um emissor, mas é submetida com as chaves de outro (acreditado)
+        System.out.println();
+        LicenseCredential mkEmitir = new LicenseCredential("Pedro Alves", "11111", "Engenheiro Informático",
+                "Ordem dos Engenheiros", agora, agora + 365 * DIA,
+                engenheiros.getPublic(), titular.getPublic());
+        falhas += confirmarRecusa("emitir com chaves diferentes das da credencial",
+                () -> LicenseServices.emitir(mkEmitir, medicos.getPublic(), medicos.getPrivate(), new BlockChain()));
+
+        LicenseCredential mkRenovar = new LicenseCredential(nova2.getIdLicenca(), "Hugo Pinto", nova2.getNumeroCedula(),
+                "Engenheiro Informático", "Ordem dos Engenheiros", agora, agora + 730 * DIA,
+                engenheiros.getPublic(), titular.getPublic());
+        falhas += confirmarRecusa("renovar com chaves diferentes das da credencial",
+                () -> LicenseServices.renovar(mkRenovar, medicos.getPublic(), medicos.getPrivate(), new BlockChain()));
 
         System.out.println(falhas == 0 ? "\nTodos os casos deram o resultado esperado."
                 : "\n" + falhas + " caso(s) com resultado inesperado.");

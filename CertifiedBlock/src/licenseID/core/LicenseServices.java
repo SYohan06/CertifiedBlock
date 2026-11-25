@@ -299,6 +299,12 @@ public class LicenseServices {
         if (!isAcreditado(pkEmissor, bc)) {
             throw new OperacaoRecusadaException("Emissor não acreditado pelo MASTER.");
         }
+        // a credencial diz ser deste emissor?
+        PublicKey chaveNaCredencial = Conversion.stringToObject(c.getPkEmissor());
+        if (!mesmaChave(chaveNaCredencial, pkEmissor)) {
+            throw new OperacaoRecusadaException(
+                    "A chave do emissor indicada na credencial não é a que está a ser usada.");
+        }
 
         // 3. o idLicenca ainda não existe?
         List<Posicionado<LicenseRecord>> registos = new ArrayList<>();
@@ -351,6 +357,12 @@ public class LicenseServices {
         // 2. emissor acreditado (o mesmo método que o emitir usa)
         if (!isAcreditado(pkEmissor, bc)) {
             throw new OperacaoRecusadaException("Emissor não acreditado pelo MASTER.");
+        }
+        // 2b. a credencial diz ser deste emissor?
+        PublicKey chaveNaCredencial = Conversion.stringToObject(nova.getPkEmissor());
+        if (!mesmaChave(chaveNaCredencial, pkEmissor)) {
+            throw new OperacaoRecusadaException(
+                    "A chave do emissor indicada na credencial não é a que está a ser usada.");
         }
 
         // 3. a licença existe?
