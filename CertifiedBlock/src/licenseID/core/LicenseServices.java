@@ -2,6 +2,7 @@ package licenseID.core;
 
 import core.Block;
 import core.BlockChain;
+import java.security.PrivateKey;
 import java.security.PublicKey;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -57,6 +58,13 @@ public class LicenseServices {
     /** A cadeia foi adulterada: nenhum resultado é fiável (REGRAS.md, secção 5). */
     public static class CadeiaInvalidaException extends Exception {
         public CadeiaInvalidaException(String msg) {
+            super(msg);
+        }
+    }
+    
+     /** As regras não permitem a operação (REGRAS.md, secção 4.1); a mensagem diz porquê. */
+    public static class OperacaoRecusadaException extends Exception {
+        public OperacaoRecusadaException(String msg) {
             super(msg);
         }
     }
@@ -134,82 +142,46 @@ public class LicenseServices {
                     + "depois de ser emitida por " + emissor + ".");
         }
 
-        // 4. O idLicenca existe na cadeia? (conta só a PRIMEIRA emissão)
-        Posicionado<LicenseRecord> emissao = null;
-        for (Posicionado<LicenseRecord> r : registos) {
-            if (r.valor.getTipo() == RecordType.EMISSAO
-                    && r.valor.getIdLicenca().equals(c.getIdLicenca())) {
-                emissao = r;
-                break;
-            }
-        }
-        if (emissao == null) {
+         // 4. O idLicenca existe na cadeia? (conta só a PRIMEIRA emissão)
+        LicencaNaCadeia lic = analisarLicenca(c.getIdLicenca(), registos);
+        if (lic == null) {
             return new Resultado(LicenseStatus.DESCONHECIDA,
                     "Não existe nenhuma emissão com o id " + c.getIdLicenca() + " na blockchain.");
         }
 
         // 4a. A emissão foi feita pelo MESMO emissor que assinou a credencial?
-        PublicKey chaveDaEmissao = Conversion.stringToObject(emissao.valor.getPkEmissor());
-        if (!mesmaChave(chaveDaEmissao, chaveEmissor)) {
+        if (!mesmaChave(lic.chaveEmissor, chaveEmissor)) {
             return new Resultado(LicenseStatus.ADULTERADA,
                     "Esta licença foi registada por outra entidade, e não por " + emissor + ".");
         }
 
         // 4b. O emissor já estava acreditado quando registou a emissão?
-        if (acred.posicao > emissao.posicao) {
+        if (acred.posicao > lic.emissao.posicao) {
             return new Resultado(LicenseStatus.EMISSOR_NAO_ACREDITADO,
                     emissor + " ainda não estava acreditado quando registou esta licença.");
         }
 
-        // Percorre os registos desta licença, por ordem da cadeia
-        String hashAtual = emissao.valor.getHashCredencial();
-        Set<String> hashesAnteriores = new HashSet<>();
-        Posicionado<LicenseRecord> revogacao = null;
-        Posicionado<LicenseRecord> ultimaRenovacao = null;
-
-        for (Posicionado<LicenseRecord> r : registos) {
-            LicenseRecord reg = r.valor;
-            if (r.posicao <= emissao.posicao || !reg.getIdLicenca().equals(c.getIdLicenca())) {
-                continue;
-            }
-            // só o emissor original pode mexer na licença
-            PublicKey chaveReg = Conversion.stringToObject(reg.getPkEmissor());
-            if (!mesmaChave(chaveReg, chaveEmissor)) {
-                continue;
-            }
-            if (reg.getTipo() == RecordType.REVOGACAO) {
-                revogacao = r;
-                break;                       // revogação é definitiva: o resto é ignorado
-            }
-            if (reg.getTipo() == RecordType.RENOVACAO) {
-                hashesAnteriores.add(hashAtual);
-                hashAtual = reg.getHashCredencial();
-                ultimaRenovacao = r;
-            }
-            // EMISSAO repetida: ignorada
-        }
-
         // 5. Existe revogação?
-        if (revogacao != null) {
+        if (lic.revogacao != null) {
             return new Resultado(LicenseStatus.REVOGADA,
                     "Revogada por " + emissor + " em "
-                    + DATA.format(Instant.ofEpochMilli(revogacao.valor.getTimestamp())) + ".");
+                    + DATA.format(Instant.ofEpochMilli(lic.revogacao.valor.getTimestamp())) + ".");
         }
 
         // 6. O hash é o do último registo?
         String hashCredencial = c.getHash();
-        if (!hashCredencial.equals(hashAtual)) {
-            if (hashesAnteriores.contains(hashCredencial)) {
+        if (!hashCredencial.equals(lic.hashAtual)) {
+            if (lic.hashesAnteriores.contains(hashCredencial)) {
                 return new Resultado(LicenseStatus.SUBSTITUIDA,
                         "Esta credencial é uma versão antiga. A licença foi renovada por "
                         + emissor + " em "
-                        + DATA.format(Instant.ofEpochMilli(ultimaRenovacao.valor.getTimestamp()))
+                        + DATA.format(Instant.ofEpochMilli(lic.ultimaRenovacao.valor.getTimestamp()))
                         + "; peça ao titular a credencial atual.");
             }
             return new Resultado(LicenseStatus.ADULTERADA,
                     "A credencial não corresponde a nenhum registo desta licença na blockchain.");
         }
-
+        
         // 7. Já caducou?
         String validade = DATA.format(Instant.ofEpochMilli(c.getDataValidade()));
         if (c.isExpired(agora)) {
@@ -221,6 +193,66 @@ public class LicenseServices {
                 "Emitida por " + emissor + ", válida até " + validade + ".");
     }
 
+    
+    // ------------------- REVOGAÇÃO -------------------------------------------
+    
+
+    /**
+     * Revoga uma licença: escreve um registo REVOGACAO na cadeia.
+     *
+     * Verificações (REGRAS.md 4.1): cadeia íntegra; a licença existe; quem
+     * revoga é o emissor da emissão; a licença ainda não foi revogada.
+     * NÃO exige que o emissor continue acreditado (revogar é uma ação
+     * protetora: quem perdeu a acreditação pode sempre cancelar o que emitiu).
+     *
+     * ATENÇÃO: minera um bloco (demora). Nas interfaces, chamar dentro de um
+     * SwingWorker. Passar uma BlockChain acabada de ler (new BlockChain()).
+     *
+     * @return o registo escrito na cadeia
+     * @throws OperacaoRecusadaException se as regras não permitirem
+     * @throws CadeiaInvalidaException se a cadeia estiver adulterada
+     */
+    public static LicenseRecord revogar(String idLicenca, PublicKey pkEmissor,
+            PrivateKey skEmissor, BlockChain bc) throws Exception {
+        List<Block> cadeia = bc.getChain();
+
+        // 1. cadeia íntegra
+        validarCadeia(cadeia);
+
+        // 2. a licença existe?
+        List<Posicionado<LicenseRecord>> registos = new ArrayList<>();
+        lerRegistos(cadeia, null, new ArrayList<>(), registos);   // aqui não interessam as acreditações
+        LicencaNaCadeia lic = analisarLicenca(idLicenca, registos);
+        if (lic == null) {
+            throw new OperacaoRecusadaException("Não existe nenhuma licença com o id " + idLicenca + ".");
+        }
+
+        // 3. quem revoga é o emissor original?
+        if (!mesmaChave(lic.chaveEmissor, pkEmissor)) {
+            throw new OperacaoRecusadaException("Só a entidade que emitiu esta licença a pode revogar.");
+        }
+
+        // 4. ainda não foi revogada?
+        if (lic.revogacao != null) {
+            throw new OperacaoRecusadaException("Esta licença já foi revogada em "
+                    + DATA.format(Instant.ofEpochMilli(lic.revogacao.valor.getTimestamp())) + ".");
+        }
+
+        // cria o registo assinado e confirma que as duas chaves são do mesmo par
+        LicenseRecord registo = LicenseRecord.revogacao(idLicenca, pkEmissor, skEmissor);
+        if (!registo.isSignatureValid()) {
+            throw new OperacaoRecusadaException(
+                    "A chave privada não corresponde à chave pública do emissor.");
+        }
+
+        bc.addData(registo.toBase64());   // minera e grava
+        return registo;
+    }
+    
+    
+    
+    
+    
     /**
      * Confirma que nenhum bloco foi alterado, removido ou reordenado:
      * cada bloco é válido (hash e prova de trabalho) e aponta para o anterior.
@@ -243,6 +275,59 @@ public class LicenseServices {
     }
 
     // ---------------------------------------------------------------- auxiliares
+    
+    // Para a revogação
+    private static class LicencaNaCadeia {
+        Posicionado<LicenseRecord> emissao;          // a PRIMEIRA emissão com este id
+        PublicKey chaveEmissor;                      // quem a emitiu (só ele pode mexer nela)
+        Posicionado<LicenseRecord> revogacao;        // null se não foi revogada
+        Posicionado<LicenseRecord> ultimaRenovacao;  // null se nunca foi renovada
+        String hashAtual;                            // hash da credencial em vigor
+        Set<String> hashesAnteriores = new HashSet<>();
+    }
+
+    /**
+     * Percorre os registos de uma licença por ordem da cadeia. Devolve null se
+     * não houver emissão. Ignora registos de outras chaves, emissões repetidas
+     * e tudo o que vier depois de uma revogação (que é definitiva).
+     */
+    private static LicencaNaCadeia analisarLicenca(String idLicenca,
+            List<Posicionado<LicenseRecord>> registos) throws Exception {
+        LicencaNaCadeia lic = null;
+        for (Posicionado<LicenseRecord> r : registos) {
+            LicenseRecord reg = r.valor;
+            if (!reg.getIdLicenca().equals(idLicenca)) {
+                continue;
+            }
+            if (lic == null) {
+                if (reg.getTipo() == RecordType.EMISSAO) {
+                    lic = new LicencaNaCadeia();
+                    lic.emissao = r;
+                    lic.chaveEmissor = Conversion.stringToObject(reg.getPkEmissor());
+                    lic.hashAtual = reg.getHashCredencial();
+                }
+                continue;   // renovações/revogações antes da emissão são ignoradas
+            }
+            // só o emissor original pode mexer na licença
+            PublicKey chaveReg = Conversion.stringToObject(reg.getPkEmissor());
+            if (!mesmaChave(chaveReg, lic.chaveEmissor)) {
+                continue;
+            }
+            if (reg.getTipo() == RecordType.REVOGACAO) {
+                lic.revogacao = r;
+                break;      // revogação é definitiva: o resto é ignorado
+            }
+            if (reg.getTipo() == RecordType.RENOVACAO) {
+                lic.hashesAnteriores.add(lic.hashAtual);
+                lic.hashAtual = reg.getHashCredencial();
+                lic.ultimaRenovacao = r;
+            }
+            // EMISSAO repetida: ignorada
+        }
+        return lic;
+    }
+    
+    
 
     /** Um registo e a posição (índice do bloco) em que aparece na cadeia. */
     private static class Posicionado<T> {
