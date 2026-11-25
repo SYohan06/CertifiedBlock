@@ -258,21 +258,25 @@ public class LicenseServices {
      * cada bloco é válido (hash e prova de trabalho) e aponta para o anterior.
      */
     public static void validarCadeia(List<Block> cadeia) throws CadeiaInvalidaException {
-        if (cadeia == null || cadeia.isEmpty()) {
-            throw new CadeiaInvalidaException("A blockchain está vazia.");
+    if (cadeia == null || cadeia.isEmpty()) {
+        throw new CadeiaInvalidaException("A blockchain está vazia.");
+    }
+    for (int i = 0; i < cadeia.size(); i++) {
+        Block b = cadeia.get(i);
+        if (!b.isValid()) {
+            throw new CadeiaInvalidaException("O bloco " + i + " foi alterado "
+                    + "(hash ou prova de trabalho inválidos).");
         }
-        for (int i = 0; i < cadeia.size(); i++) {
-            Block b = cadeia.get(i);
-            if (!b.isValid()) {
-                throw new CadeiaInvalidaException("O bloco " + i + " foi alterado "
-                        + "(hash ou prova de trabalho inválidos).");
-            }
-            if (i > 0 && !b.getPreviousHash().equals(cadeia.get(i - 1).getCurrentHash())) {
-                throw new CadeiaInvalidaException("O bloco " + i
-                        + " não está ligado ao bloco anterior.");
-            }
+        if (b.getDificulty() != BlockChain.DIFICULTY) {
+            throw new CadeiaInvalidaException("O bloco " + i + " tem dificuldade "
+                    + b.getDificulty() + " em vez de " + BlockChain.DIFICULTY + ".");
+        }
+        if (i > 0 && !b.getPreviousHash().equals(cadeia.get(i - 1).getCurrentHash())) {
+            throw new CadeiaInvalidaException("O bloco " + i
+                    + " não está ligado ao bloco anterior.");
         }
     }
+}
 
     // ---------------------------------------------------------------- auxiliares
     
