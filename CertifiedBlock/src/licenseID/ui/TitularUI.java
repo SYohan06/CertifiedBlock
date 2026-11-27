@@ -9,7 +9,7 @@ package licenseID.ui;
  * @author yohan
  */
 public class TitularUI extends javax.swing.JFrame {
-    
+
     private static final java.util.logging.Logger logger = java.util.logging.Logger.getLogger(TitularUI.class.getName());
 
     /**
@@ -40,6 +40,7 @@ public class TitularUI extends javax.swing.JFrame {
         setDefaultCloseOperation(javax.swing.WindowConstants.EXIT_ON_CLOSE);
 
         btnImportar.setText("Importar ficheiro");
+        btnImportar.addActionListener(this::btnImportarActionPerformed);
 
         btnExportar.setText("Exportar ficheiro");
 
@@ -71,13 +72,12 @@ public class TitularUI extends javax.swing.JFrame {
                         .addGap(40, 40, 40)
                         .addComponent(jScrollPane1, javax.swing.GroupLayout.PREFERRED_SIZE, 206, javax.swing.GroupLayout.PREFERRED_SIZE)))
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED, 48, Short.MAX_VALUE)
-                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                    .addComponent(lblNome, javax.swing.GroupLayout.PREFERRED_SIZE, 37, javax.swing.GroupLayout.PREFERRED_SIZE)
+                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING, false)
                     .addComponent(btnExportar)
-                    .addComponent(lblTipo, javax.swing.GroupLayout.PREFERRED_SIZE, 37, javax.swing.GroupLayout.PREFERRED_SIZE)
-                    .addComponent(lblValidade, javax.swing.GroupLayout.PREFERRED_SIZE, 37, javax.swing.GroupLayout.PREFERRED_SIZE)
-                    .addComponent(lblCedula, javax.swing.GroupLayout.PREFERRED_SIZE, 45, javax.swing.GroupLayout.PREFERRED_SIZE))
-                .addGap(84, 84, 84))
+                    .addComponent(lblNome, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+                    .addComponent(lblCedula, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+                    .addComponent(lblTipo, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+                    .addComponent(lblValidade, javax.swing.GroupLayout.DEFAULT_SIZE, 200, Short.MAX_VALUE)))
         );
         layout.setVerticalGroup(
             layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
@@ -103,19 +103,49 @@ public class TitularUI extends javax.swing.JFrame {
         pack();
     }// </editor-fold>//GEN-END:initComponents
 
+    private void btnImportarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnImportarActionPerformed
+        importarFicheiro();
+    }//GEN-LAST:event_btnImportarActionPerformed
+
     /**
      * @param args the command line arguments
      */
-    
-    private void importarFicheiro(){
-        
+    private static final java.time.format.DateTimeFormatter FORMATO_DATA
+            = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")
+                    .withZone(java.time.ZoneId.systemDefault());
+
+    private licenseID.core.LicenseCredential credencialAtual;   // a credencial importada
+
+    private void importarFicheiro() {
+        javax.swing.JFileChooser fc = new javax.swing.JFileChooser(".");
+        fc.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter(
+                "Credenciais (*.lic)", "lic"));
+        if (fc.showOpenDialog(this) != javax.swing.JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        try {
+            String texto = java.nio.file.Files.readString(fc.getSelectedFile().toPath()).trim();
+            credencialAtual = licenseID.core.LicenseCredential.fromBase64(texto);
+            mostrar(credencialAtual);
+        } catch (Exception ex) {
+            javax.swing.JOptionPane.showMessageDialog(this,
+                    "O ficheiro não é uma credencial válida.",
+                    "Erro", javax.swing.JOptionPane.ERROR_MESSAGE);
+        }
     }
-    
-    private void exportarFicheiro(){
-        
+
+    private void mostrar(licenseID.core.LicenseCredential c) {
+        lblNome.setText("Titular: " + c.getNomeTitular());
+        lblCedula.setText("Nº cédula: " + c.getNumeroCedula());
+        lblTipo.setText("Tipo: " + c.getTipoLicenca());
+        lblValidade.setText("Validade: "
+                + FORMATO_DATA.format(java.time.Instant.ofEpochMilli(c.getDataValidade())));
     }
-    
-    
+
+    private void exportarFicheiro() {
+
+    }
+
     public static void main(String args[]) {
         /* Set the Nimbus look and feel */
         //<editor-fold defaultstate="collapsed" desc=" Look and feel setting code (optional) ">
