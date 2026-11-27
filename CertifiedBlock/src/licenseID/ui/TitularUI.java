@@ -36,6 +36,7 @@ public class TitularUI extends javax.swing.JFrame {
         lblCedula = new javax.swing.JLabel();
         lblTipo = new javax.swing.JLabel();
         lblValidade = new javax.swing.JLabel();
+        btnMostrarQR = new javax.swing.JButton();
 
         setDefaultCloseOperation(javax.swing.WindowConstants.EXIT_ON_CLOSE);
 
@@ -59,6 +60,9 @@ public class TitularUI extends javax.swing.JFrame {
 
         lblValidade.setText("Validade");
 
+        btnMostrarQR.setText("Mostrar QR");
+        btnMostrarQR.addActionListener(this::btnMostrarQRActionPerformed);
+
         javax.swing.GroupLayout layout = new javax.swing.GroupLayout(getContentPane());
         getContentPane().setLayout(layout);
         layout.setHorizontalGroup(
@@ -77,7 +81,8 @@ public class TitularUI extends javax.swing.JFrame {
                     .addComponent(lblNome, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
                     .addComponent(lblCedula, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
                     .addComponent(lblTipo, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
-                    .addComponent(lblValidade, javax.swing.GroupLayout.DEFAULT_SIZE, 200, Short.MAX_VALUE)))
+                    .addComponent(lblValidade, javax.swing.GroupLayout.DEFAULT_SIZE, 200, Short.MAX_VALUE)
+                    .addComponent(btnMostrarQR)))
         );
         layout.setVerticalGroup(
             layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
@@ -92,7 +97,9 @@ public class TitularUI extends javax.swing.JFrame {
                         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
                         .addComponent(lblTipo)
                         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
-                        .addComponent(lblValidade)))
+                        .addComponent(lblValidade)
+                        .addGap(42, 42, 42)
+                        .addComponent(btnMostrarQR)))
                 .addGap(36, 36, 36)
                 .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
                     .addComponent(btnImportar)
@@ -106,6 +113,10 @@ public class TitularUI extends javax.swing.JFrame {
     private void btnImportarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnImportarActionPerformed
         importarFicheiro();
     }//GEN-LAST:event_btnImportarActionPerformed
+
+    private void btnMostrarQRActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnMostrarQRActionPerformed
+        mostrarQR();
+    }//GEN-LAST:event_btnMostrarQRActionPerformed
 
     /**
      * @param args the command line arguments
@@ -142,6 +153,25 @@ public class TitularUI extends javax.swing.JFrame {
                 + FORMATO_DATA.format(java.time.Instant.ofEpochMilli(c.getDataValidade())));
     }
 
+    private void mostrarQR() {
+        if (credencialAtual == null) {
+            javax.swing.JOptionPane.showMessageDialog(this,
+                    "Importe primeiro uma credencial.",
+                    "Aviso", javax.swing.JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        try {
+            java.awt.image.BufferedImage img = QRUtils.gerarQR(credencialAtual, 450);
+            javax.swing.JOptionPane.showMessageDialog(this,
+                    new javax.swing.ImageIcon(img),
+                    "QR da credencial", javax.swing.JOptionPane.PLAIN_MESSAGE);
+        } catch (Exception ex) {
+            javax.swing.JOptionPane.showMessageDialog(this,
+                    "Não foi possível gerar o QR: " + ex.getMessage(),
+                    "Erro", javax.swing.JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
     private void exportarFicheiro() {
 
     }
@@ -171,6 +201,7 @@ public class TitularUI extends javax.swing.JFrame {
     // Variables declaration - do not modify//GEN-BEGIN:variables
     private javax.swing.JButton btnExportar;
     private javax.swing.JButton btnImportar;
+    private javax.swing.JButton btnMostrarQR;
     private javax.swing.JScrollPane jScrollPane1;
     private javax.swing.JLabel lblCedula;
     private javax.swing.JLabel lblNome;

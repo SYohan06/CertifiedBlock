@@ -41,6 +41,7 @@
                   <Component id="lblCedula" alignment="0" max="32767" attributes="0"/>
                   <Component id="lblTipo" alignment="0" max="32767" attributes="0"/>
                   <Component id="lblValidade" alignment="0" pref="200" max="32767" attributes="0"/>
+                  <Component id="btnMostrarQR" min="-2" max="-2" attributes="0"/>
               </Group>
           </Group>
       </Group>
@@ -59,6 +60,8 @@
                       <Component id="lblTipo" min="-2" max="-2" attributes="0"/>
                       <EmptySpace type="unrelated" max="-2" attributes="0"/>
                       <Component id="lblValidade" min="-2" max="-2" attributes="0"/>
+                      <EmptySpace min="-2" pref="42" max="-2" attributes="0"/>
+                      <Component id="btnMostrarQR" min="-2" max="-2" attributes="0"/>
                   </Group>
               </Group>
               <EmptySpace min="-2" pref="36" max="-2" attributes="0"/>
@@ -129,6 +132,14 @@
       <Properties>
         <Property name="text" type="java.lang.String" value="Validade"/>
       </Properties>
+    </Component>
+    <Component class="javax.swing.JButton" name="btnMostrarQR">
+      <Properties>
+        <Property name="text" type="java.lang.String" value="Mostrar QR"/>
+      </Properties>
+      <Events>
+        <EventHandler event="actionPerformed" listener="java.awt.event.ActionListener" parameters="java.awt.event.ActionEvent" handler="btnMostrarQRActionPerformed"/>
+      </Events>
     </Component>
   </SubComponents>
 </Form>
