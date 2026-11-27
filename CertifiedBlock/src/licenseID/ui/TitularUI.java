@@ -44,6 +44,7 @@ public class TitularUI extends javax.swing.JFrame {
         btnImportar.addActionListener(this::btnImportarActionPerformed);
 
         btnExportar.setText("Exportar ficheiro");
+        btnExportar.addActionListener(this::btnExportarActionPerformed);
 
         lstCredencial.setModel(new javax.swing.AbstractListModel<String>() {
             String[] strings = { "Item 1", "Item 2", "Item 3", "Item 4", "Item 5" };
@@ -118,6 +119,10 @@ public class TitularUI extends javax.swing.JFrame {
         mostrarQR();
     }//GEN-LAST:event_btnMostrarQRActionPerformed
 
+    private void btnExportarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnExportarActionPerformed
+        exportarFicheiro();
+    }//GEN-LAST:event_btnExportarActionPerformed
+
     /**
      * @param args the command line arguments
      */
@@ -173,7 +178,33 @@ public class TitularUI extends javax.swing.JFrame {
     }
 
     private void exportarFicheiro() {
-
+        if (credencialAtual == null) {
+            javax.swing.JOptionPane.showMessageDialog(this,
+                    "Importe primeiro uma credencial.",
+                    "Aviso", javax.swing.JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        javax.swing.JFileChooser fc = new javax.swing.JFileChooser(".");
+        fc.setSelectedFile(new java.io.File(credencialAtual.getIdLicenca() + ".lic"));
+        if (fc.showSaveDialog(this) != javax.swing.JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        java.io.File lic = fc.getSelectedFile();
+        // o PNG fica ao lado, com o mesmo nome base
+        String base = lic.getName().replaceAll("\\.lic$", "");
+        java.io.File png = new java.io.File(lic.getParentFile(), base + ".png");
+        try {
+            String texto = credencialAtual.toBase64();
+            java.nio.file.Files.writeString(lic.toPath(), texto);
+            QRUtils.guardarQR(credencialAtual, png);
+            javax.swing.JOptionPane.showMessageDialog(this,
+                    "Guardado:\n" + lic.getName() + "\n" + png.getName(),
+                    "Exportar", javax.swing.JOptionPane.INFORMATION_MESSAGE);
+        } catch (Exception ex) {
+            javax.swing.JOptionPane.showMessageDialog(this,
+                    "Não foi possível exportar: " + ex.getMessage(),
+                    "Erro", javax.swing.JOptionPane.ERROR_MESSAGE);
+        }
     }
 
     public static void main(String args[]) {
