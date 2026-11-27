@@ -248,6 +248,8 @@ public class EmissorUI extends javax.swing.JFrame {
 
         lblDataValidade.setText("Data de validade");
 
+        txtValidade.setFormatterFactory(new javax.swing.text.DefaultFormatterFactory(new javax.swing.text.DateFormatter()));
+
         lblChaveTitular.setText("Chave do Titular:");
 
         btnChaveTitular.setText("Escolher chave...");
