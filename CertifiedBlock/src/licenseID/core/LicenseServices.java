@@ -166,6 +166,13 @@ public class LicenseServices {
                     + "depois de ser emitida por " + emissor + ".");
         }
 
+        // 3a. O emissor está acreditado para ESTE tipo de licença?
+        if (!acred.valor.podeEmitir(c.getTipoLicenca())) {
+            return new Resultado(LicenseStatus.EMISSOR_NAO_ACREDITADO,
+                    emissor + " não está acreditada para emitir licenças de \""
+                    + c.getTipoLicenca() + "\".");
+        }
+
         // 4. O idLicenca existe na cadeia? (conta só a PRIMEIRA emissão)
         LicencaNaCadeia lic = analisarLicenca(c.getIdLicenca(), registos);
         if (lic == null) {
@@ -305,6 +312,8 @@ public class LicenseServices {
             throw new OperacaoRecusadaException(
                     "A chave do emissor indicada na credencial não é a que está a ser usada.");
         }
+        // o emissor está acreditado para este tipo de licença?
+        exigirTipoAcreditado(pkEmissor, c.getTipoLicenca(), bc);
 
         // 3. o idLicenca ainda não existe?
         List<Posicionado<LicenseRecord>> registos = new ArrayList<>();
@@ -364,6 +373,8 @@ public class LicenseServices {
             throw new OperacaoRecusadaException(
                     "A chave do emissor indicada na credencial não é a que está a ser usada.");
         }
+        // 2c. o emissor está acreditado para este tipo de licença?
+        exigirTipoAcreditado(pkEmissor, nova.getTipoLicenca(), bc);
 
         // 3. a licença existe?
         List<Posicionado<LicenseRecord>> registos = new ArrayList<>();
@@ -401,11 +412,15 @@ public class LicenseServices {
 
     /**
      * Acredita um emissor: o MASTER escreve na cadeia um registo ACREDITACAO a
-     * declarar que a chave pkEmissor pertence a nomeEntidade e pode emitir.
+     * declarar que a chave pkEmissor pertence a nomeEntidade e pode emitir
+     * licenças dos tipos indicados.
      *
-     * Verificações: cadeia íntegra; a chave ainda não está acreditada; o nome
-     * ainda não está em uso por outra chave; a chave privada é a do MASTER
-     * (a assinatura do registo confere com o ficheiro MASTER.pub).
+     * Verificações: cadeia íntegra; os tipos são válidos (pelo menos um, sem
+     * repetidos, vazios, ";" ou "|"); a chave ainda não está acreditada; o nome
+     * ainda não está em uso por outra chave; nenhum dos tipos é já emitido por
+     * outra entidade (REGRAS.md: cada tipo de licença tem uma só entidade
+     * emissora); a chave privada é a do MASTER (a assinatura do registo
+     * confere com o ficheiro MASTER.pub).
      *
      * ATENÇÃO: minera um bloco (demora). Nas interfaces, chamar dentro de um
      * SwingWorker. Passar uma BlockChain acabada de ler (new BlockChain()).
@@ -415,10 +430,26 @@ public class LicenseServices {
      * @throws CadeiaInvalidaException se a cadeia estiver adulterada
      */
     public static AccreditationRecord acreditar(String nomeEntidade, PublicKey pkEmissor,
-            PrivateKey skMaster, BlockChain bc) throws Exception {
+            List<String> tiposLicenca, PrivateKey skMaster, BlockChain bc) throws Exception {
 
         // 1. cadeia íntegra
         validarCadeia(bc.getChain());
+
+        // 1b. os tipos de licença são válidos?
+        if (tiposLicenca == null || tiposLicenca.isEmpty()) {
+            throw new OperacaoRecusadaException("Indique pelo menos um tipo de licença.");
+        }
+        for (String tipo : tiposLicenca) {
+            if (tipo == null || tipo.isBlank()) {
+                throw new OperacaoRecusadaException("Há um tipo de licença vazio.");
+            }
+            if (tipo.contains(";") || tipo.contains("|")) {
+                throw new OperacaoRecusadaException("O tipo \"" + tipo + "\" não pode conter \";\" nem \"|\".");
+            }
+        }
+        if (new HashSet<>(tiposLicenca).size() != tiposLicenca.size()) {
+            throw new OperacaoRecusadaException("Há tipos de licença repetidos.");
+        }
 
         // 2. esta chave já está acreditada?
         if (isAcreditado(pkEmissor, bc)) {
@@ -430,8 +461,18 @@ public class LicenseServices {
             throw new OperacaoRecusadaException("O nome \"" + nomeEntidade + "\" já está acreditado.");
         }
 
+        // 3b. cada tipo de licença tem uma só entidade emissora
+        for (AccreditationRecord outra : lerAcreditacoes(bc.getChain())) {
+            for (String tipo : tiposLicenca) {
+                if (outra.podeEmitir(tipo)) {
+                    throw new OperacaoRecusadaException("O tipo \"" + tipo + "\" já é emitido por "
+                            + outra.getNomeEntidade() + ".");
+                }
+            }
+        }
+
         // 4. cria o registo e confirma que quem assinou foi o MASTER
-        AccreditationRecord registo = new AccreditationRecord(nomeEntidade, pkEmissor, skMaster);
+        AccreditationRecord registo = new AccreditationRecord(nomeEntidade, pkEmissor, tiposLicenca, skMaster);
         PublicKey master = SecurityUtils.loadPublicKey(MASTER_KEY);
         if (!registo.isSignatureValid(master)) {
             throw new OperacaoRecusadaException("Só o MASTER pode acreditar emissores.");
@@ -530,6 +571,28 @@ public class LicenseServices {
         Posicionado(T valor, int posicao) {
             this.valor = valor;
             this.posicao = posicao;
+        }
+    }
+
+    /** Todas as acreditações válidas (assinadas pelo MASTER) da cadeia. */
+    private static List<AccreditationRecord> lerAcreditacoes(List<Block> cadeia) throws Exception {
+        List<Posicionado<AccreditationRecord>> acreditacoes = new ArrayList<>();
+        lerRegistos(cadeia, SecurityUtils.loadPublicKey(MASTER_KEY), acreditacoes, new ArrayList<>());
+        List<AccreditationRecord> resultado = new ArrayList<>();
+        for (Posicionado<AccreditationRecord> a : acreditacoes) {
+            resultado.add(a.valor);
+        }
+        return resultado;
+    }
+
+    /** Recusa a operação se o emissor não estiver acreditado para este tipo de licença. */
+    private static void exigirTipoAcreditado(PublicKey pkEmissor, String tipoLicenca,
+            BlockChain bc) throws Exception {
+        AccreditationRecord acred = getAcreditacao(pkEmissor, bc);
+        if (acred == null || !acred.podeEmitir(tipoLicenca)) {
+            String nome = (acred == null) ? "O emissor" : acred.getNomeEntidade();
+            throw new OperacaoRecusadaException(nome + " não está acreditada para emitir licenças de \""
+                    + tipoLicenca + "\".");
         }
     }
 

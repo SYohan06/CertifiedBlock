@@ -11,7 +11,9 @@ Tudo o que está marcado **(proposta)** ainda precisa de confirmação do grupo.
 - O MASTER assina um registo `ACREDITACAO` por cada emissor aceite.
 - Uma licença só é válida se tiver sido assinada por uma chave com `ACREDITACAO` válida na cadeia.
 - A chave que vem dentro da credencial **nunca** é confiada por si só: só serve para procurar o emissor na lista de acreditados.
-
+- O registo de acreditação inclui a lista de tipos de licença que a entidade pode emitir, assinada pelo MASTER.
+- Cada tipo de licença pertence a uma só entidade: o serviço recusa acreditar um tipo que já pertença a outra.
+- O emitir e o renovar recusam tipos para os quais o emissor não está acreditado; na verificação, uma credencial de um tipo não acreditado dá EMISSOR_NAO_ACREDITADO.
 **Porquê:** permite acreditar emissores novos ao vivo, sem recomeçar a cadeia nem alterar o bloco génese; fica tudo auditável. A opção B (lista no génese) obrigava a recomeçar a cadeia sempre que a lista mudasse; a opção C (lista em ficheiro ou código) podia ser alterada sem deixar rasto.
 
 **Consequências no código:**
