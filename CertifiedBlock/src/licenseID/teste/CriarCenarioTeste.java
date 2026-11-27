@@ -30,6 +30,8 @@ import utils.SecurityUtils;
 public class CriarCenarioTeste {
 
     private static final long DIA = 24L * 3600 * 1000;
+    private static final List<String> TIPOS_ENGENHEIROS = List.of("Engenharia Civil",
+            "Engenharia Eletrotécnica", "Engenharia Química", "Engenharia Mecânica", "Engenharia Informática");
     private static final File PASTA = new File("testes_verificacao");
 
     public static void main(String[] args) throws Exception {
@@ -56,58 +58,60 @@ public class CriarCenarioTeste {
         SecurityUtils.savePrivateKey(engenheiros.getPrivate(), "OrdemEngenheiros", "123qwe");
 
         // 1. O MASTER acredita dois emissores
-        cadeia.addData(new AccreditationRecord("Ordem dos Engenheiros", engenheiros.getPublic(), master).toBase64());
-        cadeia.addData(new AccreditationRecord("Ordem dos Médicos", medicos.getPublic(), master).toBase64());
+        cadeia.addData(new AccreditationRecord("Ordem dos Engenheiros", engenheiros.getPublic(),
+                TIPOS_ENGENHEIROS, master).toBase64());
+        cadeia.addData(new AccreditationRecord("Ordem dos Médicos", medicos.getPublic(),
+                List.of("Medicina"), master).toBase64());
 
         // 2. VALIDA: emitida e nada mais
-        LicenseCredential valida = credencial("Ana Silva", "Engenheira Civil", "Ordem dos Engenheiros",
+        LicenseCredential valida = credencial("Ana Silva", "Engenharia Civil", "Ordem dos Engenheiros",
                 agora, agora + 365 * DIA, engenheiros, titular);
         cadeia.addData(LicenseRecord.emissao(valida, engenheiros.getPublic(), engenheiros.getPrivate()).toBase64());
         guardar(valida, "valida.lic");
 
         // 3. REVOGADA: emitida e depois revogada
-        LicenseCredential revogada = credencial("Bruno Costa", "Engenheiro Eletrotécnico", "Ordem dos Engenheiros",
+        LicenseCredential revogada = credencial("Bruno Costa", "Engenharia Eletrotécnica", "Ordem dos Engenheiros",
                 agora, agora + 365 * DIA, engenheiros, titular);
         cadeia.addData(LicenseRecord.emissao(revogada, engenheiros.getPublic(), engenheiros.getPrivate()).toBase64());
         cadeia.addData(LicenseRecord.revogacao(revogada.getIdLicenca(), engenheiros.getPublic(), engenheiros.getPrivate()).toBase64());
         guardar(revogada, "revogada.lic");
 
         // 4. CADUCADA: validade já passou
-        LicenseCredential caducada = credencial("Carla Dias", "Engenheira Química", "Ordem dos Engenheiros",
+        LicenseCredential caducada = credencial("Carla Dias", "Engenharia Química", "Ordem dos Engenheiros",
                 agora - 400 * DIA, agora - 35 * DIA, engenheiros, titular);
         cadeia.addData(LicenseRecord.emissao(caducada, engenheiros.getPublic(), engenheiros.getPrivate()).toBase64());
         guardar(caducada, "caducada.lic");
 
         // 5. SUBSTITUIDA: renovada; a credencial antiga deixa de valer, a nova vale
-        LicenseCredential antiga = credencial("Diogo Reis", "Médico", "Ordem dos Médicos",
+        LicenseCredential antiga = credencial("Diogo Reis", "Medicina", "Ordem dos Médicos",
                 agora - 400 * DIA, agora - 35 * DIA, medicos, titular);
         cadeia.addData(LicenseRecord.emissao(antiga, medicos.getPublic(), medicos.getPrivate()).toBase64());
         LicenseCredential nova = new LicenseCredential(antiga.getIdLicenca(), "Diogo Reis", antiga.getNumeroCedula(),
-                "Médico", "Ordem dos Médicos", agora, agora + 365 * DIA, medicos.getPublic(), titular.getPublic());
+                "Medicina", "Ordem dos Médicos", agora, agora + 365 * DIA, medicos.getPublic(), titular.getPublic());
         nova.sign(medicos.getPrivate());
         cadeia.addData(LicenseRecord.renovacao(nova, medicos.getPublic(), medicos.getPrivate()).toBase64());
         guardar(antiga, "renovada_versao_antiga.lic");
         guardar(nova, "renovada_versao_atual.lic");
 
         // 6. EMISSOR_NAO_ACREDITADO: um "emissor" que o MASTER nunca acreditou
-        LicenseCredential falsa = credencial("Eva Lima", "Engenheira Civil", "Ordem dos Engenheiros",
+        LicenseCredential falsa = credencial("Eva Lima", "Engenharia Civil", "Ordem dos Engenheiros",
                 agora, agora + 365 * DIA, impostor, titular);
         cadeia.addData(LicenseRecord.emissao(falsa, impostor.getPublic(), impostor.getPrivate()).toBase64());
         guardar(falsa, "emissor_nao_acreditado.lic");
 
         // 7. DESCONHECIDA: assinada por um emissor acreditado mas nunca registada
-        LicenseCredential naoRegistada = credencial("Filipe Rocha", "Engenheiro Mecânico", "Ordem dos Engenheiros",
+        LicenseCredential naoRegistada = credencial("Filipe Rocha", "Engenharia Mecânica", "Ordem dos Engenheiros",
                 agora, agora + 365 * DIA, engenheiros, titular);
         guardar(naoRegistada, "desconhecida.lic");
 
         // 8. ADULTERADA: outro emissor acreditado (Médicos) "apropria-se" do id da licença válida
         LicenseCredential roubada = new LicenseCredential(valida.getIdLicenca(), "Ana Silva", valida.getNumeroCedula(),
-                "Médica", "Ordem dos Médicos", agora, agora + 365 * DIA, medicos.getPublic(), titular.getPublic());
+                "Medicina", "Ordem dos Médicos", agora, agora + 365 * DIA, medicos.getPublic(), titular.getPublic());
         roubada.sign(medicos.getPrivate());
         guardar(roubada, "adulterada_outro_emissor.lic");
 
         // 9. Licença que vai ser revogada pelo LicenseServices.revogar (no fim do teste)
-        LicenseCredential aRevogar = credencial("Gil Matos", "Engenheiro Civil", "Ordem dos Engenheiros",
+        LicenseCredential aRevogar = credencial("Gil Matos", "Engenharia Civil", "Ordem dos Engenheiros",
                 agora, agora + 365 * DIA, engenheiros, titular);
         cadeia.addData(LicenseRecord.emissao(aRevogar, engenheiros.getPublic(), engenheiros.getPrivate()).toBase64());
         guardar(aRevogar, "revogada_pelo_servico.lic");
@@ -190,7 +194,7 @@ public class CriarCenarioTeste {
         // ---- LicenseServices.emitir
         System.out.println();
 // credencial nova, AINDA SEM ASSINAR (é o emitir que a assina)
-        LicenseCredential nova2 = new LicenseCredential("Hugo Pinto", "12345", "Engenheiro Informático",
+        LicenseCredential nova2 = new LicenseCredential("Hugo Pinto", "12345", "Engenharia Informática",
                 "Ordem dos Engenheiros", agora, agora + 365 * DIA,
                 engenheiros.getPublic(), titular.getPublic());
 
@@ -208,7 +212,7 @@ public class CriarCenarioTeste {
         falhas += confirmarRecusa("emitir um id que já existe",
                 () -> LicenseServices.emitir(nova2, engenheiros.getPublic(), engenheiros.getPrivate(), new BlockChain()));
         // emitir com um emissor NÃO acreditado
-        LicenseCredential doImpostor = new LicenseCredential("Rui Costa", "54321", "Engenheiro Civil",
+        LicenseCredential doImpostor = new LicenseCredential("Rui Costa", "54321", "Engenharia Civil",
                 "Ordem Falsa", agora, agora + 365 * DIA,
                 impostor.getPublic(), titular.getPublic());
         falhas += confirmarRecusa("emitir com emissor não acreditado",
@@ -219,7 +223,7 @@ public class CriarCenarioTeste {
 
 // 1. renovação aceite: mesmo id da licença emitida há pouco, datas novas
         LicenseCredential rnOk = new LicenseCredential(nova2.getIdLicenca(), "Hugo Pinto", nova2.getNumeroCedula(),
-                "Engenheiro Informático", "Ordem dos Engenheiros", agora, agora + 730 * DIA,
+                "Engenharia Informática", "Ordem dos Engenheiros", agora, agora + 730 * DIA,
                 engenheiros.getPublic(), titular.getPublic());
         int blocosAntesRenovar = new BlockChain().getChain().size();
         LicenseServices.renovar(rnOk, engenheiros.getPublic(), engenheiros.getPrivate(), new BlockChain());
@@ -231,13 +235,13 @@ public class CriarCenarioTeste {
 
 // 2. outro emissor (Médicos, que está acreditado) tenta renovar a licença dos Engenheiros
         LicenseCredential rnOutro = new LicenseCredential(nova2.getIdLicenca(), "Hugo Pinto", nova2.getNumeroCedula(),
-                "Engenheiro Informático", "Ordem dos Médicos", agora, agora + 730 * DIA,
+                "Engenharia Informática", "Ordem dos Médicos", agora, agora + 730 * DIA,
                 medicos.getPublic(), titular.getPublic());
         falhas += confirmarRecusa("renovar com outro emissor (Médicos)",
                 () -> LicenseServices.renovar(rnOutro, medicos.getPublic(), medicos.getPrivate(), new BlockChain()));
 
 // 3. renovar uma licença que não existe (id novo)
-        LicenseCredential rnNaoExiste = new LicenseCredential("Ana Lopes", "99999", "Engenheiro Civil",
+        LicenseCredential rnNaoExiste = new LicenseCredential("Ana Lopes", "99999", "Engenharia Civil",
                 "Ordem dos Engenheiros", agora, agora + 365 * DIA,
                 engenheiros.getPublic(), titular.getPublic());
         falhas += confirmarRecusa("renovar um id que não existe",
@@ -245,35 +249,35 @@ public class CriarCenarioTeste {
 
 // 4. emissor não acreditado
         LicenseCredential rnImpostor = new LicenseCredential(nova2.getIdLicenca(), "Hugo Pinto", nova2.getNumeroCedula(),
-                "Engenheiro Informático", "Ordem Falsa", agora, agora + 730 * DIA,
+                "Engenharia Informática", "Ordem Falsa", agora, agora + 730 * DIA,
                 impostor.getPublic(), titular.getPublic());
         falhas += confirmarRecusa("renovar com emissor não acreditado",
                 () -> LicenseServices.renovar(rnImpostor, impostor.getPublic(), impostor.getPrivate(), new BlockChain()));
 
 // 5. licença revogada não pode ser renovada
         LicenseCredential rnRevogada = new LicenseCredential(revogada.getIdLicenca(), "Maria Sousa", revogada.getNumeroCedula(),
-                "Engenheiro Informático", "Ordem dos Engenheiros", agora, agora + 365 * DIA,
+                "Engenharia Informática", "Ordem dos Engenheiros", agora, agora + 365 * DIA,
                 engenheiros.getPublic(), titular.getPublic());
         falhas += confirmarRecusa("renovar uma licença revogada",
                 () -> LicenseServices.renovar(rnRevogada, engenheiros.getPublic(), engenheiros.getPrivate(), new BlockChain()));
 
 // 6. licença caducada PODE ser renovada
         LicenseCredential rnCaducada = new LicenseCredential(caducada.getIdLicenca(), "Rui Mota", caducada.getNumeroCedula(),
-                "Engenheiro Informático", "Ordem dos Engenheiros", agora, agora + 365 * DIA,
+                "Engenharia Informática", "Ordem dos Engenheiros", agora, agora + 365 * DIA,
                 engenheiros.getPublic(), titular.getPublic());
         LicenseServices.renovar(rnCaducada, engenheiros.getPublic(), engenheiros.getPrivate(), new BlockChain());
         guardar(rnCaducada, "caducada_renovada.lic");
         falhas += confirmarVerificar("renovar uma caducada (nova)", "caducada_renovada.lic", LicenseStatus.VALIDA);
 //7. credencial que diz ser de um emissor, mas é submetida com as chaves de outro (acreditado)
         System.out.println();
-        LicenseCredential mkEmitir = new LicenseCredential("Pedro Alves", "11111", "Engenheiro Informático",
+        LicenseCredential mkEmitir = new LicenseCredential("Pedro Alves", "11111", "Engenharia Informática",
                 "Ordem dos Engenheiros", agora, agora + 365 * DIA,
                 engenheiros.getPublic(), titular.getPublic());
         falhas += confirmarRecusa("emitir com chaves diferentes das da credencial",
                 () -> LicenseServices.emitir(mkEmitir, medicos.getPublic(), medicos.getPrivate(), new BlockChain()));
 
         LicenseCredential mkRenovar = new LicenseCredential(nova2.getIdLicenca(), "Hugo Pinto", nova2.getNumeroCedula(),
-                "Engenheiro Informático", "Ordem dos Engenheiros", agora, agora + 730 * DIA,
+                "Engenharia Informática", "Ordem dos Engenheiros", agora, agora + 730 * DIA,
                 engenheiros.getPublic(), titular.getPublic());
         falhas += confirmarRecusa("renovar com chaves diferentes das da credencial",
                 () -> LicenseServices.renovar(mkRenovar, medicos.getPublic(), medicos.getPrivate(), new BlockChain()));
@@ -286,7 +290,7 @@ public class CriarCenarioTeste {
         falhas += confirmarBool("antes de acreditar, Arquitetos não está acreditada",
                 !LicenseServices.isAcreditado(arquitetos.getPublic(), new BlockChain()), true);
         int blocosAntesAcreditar = new BlockChain().getChain().size();
-        LicenseServices.acreditar("Ordem dos Arquitetos", arquitetos.getPublic(), master, new BlockChain());
+        LicenseServices.acreditar("Ordem dos Arquitetos", arquitetos.getPublic(), List.of("Arquitetura"), master, new BlockChain());
         falhas += confirmarBool("acreditação aceite e escrita num bloco novo",
                 new BlockChain().getChain().size() == blocosAntesAcreditar + 1, true);
         falhas += confirmarBool("depois de acreditar, Arquitetos está acreditada",
@@ -294,24 +298,53 @@ public class CriarCenarioTeste {
 
 // 2. a mesma chave outra vez
         falhas += confirmarRecusa("acreditar uma chave já acreditada",
-                () -> LicenseServices.acreditar("Outro Nome", arquitetos.getPublic(), master, new BlockChain()));
+                () -> LicenseServices.acreditar("Outro Nome", arquitetos.getPublic(), List.of("Paisagismo"), master, new BlockChain()));
 
 // 3. um nome já em uso, com chave diferente
         KeyPair outraChave = SecurityUtils.generateKeyPair(2048);
         falhas += confirmarRecusa("acreditar um nome já em uso",
-                () -> LicenseServices.acreditar("Ordem dos Engenheiros", outraChave.getPublic(), master, new BlockChain()));
+                () -> LicenseServices.acreditar("Ordem dos Engenheiros", outraChave.getPublic(), List.of("Paisagismo"), master, new BlockChain()));
 
 // 4. quem não é o MASTER não pode acreditar (assina com a chave do impostor)
         falhas += confirmarRecusa("acreditar sem ser o MASTER",
-                () -> LicenseServices.acreditar("Ordem dos Veterinários", outraChave.getPublic(), impostor.getPrivate(), new BlockChain()));
+                () -> LicenseServices.acreditar("Ordem dos Veterinários", outraChave.getPublic(), List.of("Veterinária"), impostor.getPrivate(), new BlockChain()));
 
 // 5. quem acaba de ser acreditado já pode emitir
-        LicenseCredential daArq = new LicenseCredential("Sofia Neves", "77777", "Arquiteta",
+        LicenseCredential daArq = new LicenseCredential("Sofia Neves", "77777", "Arquitetura",
                 "Ordem dos Arquitetos", agora, agora + 365 * DIA,
                 arquitetos.getPublic(), titular.getPublic());
         LicenseServices.emitir(daArq, arquitetos.getPublic(), arquitetos.getPrivate(), new BlockChain());
         guardar(daArq, "arquitetos.lic");
         falhas += confirmarVerificar("emitida por uma entidade acreditada depois", "arquitetos.lic", LicenseStatus.VALIDA);
+
+        // ---- tipos de licença na acreditação
+        System.out.println();
+        falhas += confirmarRecusa("acreditar sem tipos de licença",
+                () -> LicenseServices.acreditar("Ordem dos Veterinários", outraChave.getPublic(), List.of(), master, new BlockChain()));
+        falhas += confirmarRecusa("acreditar com tipos repetidos",
+                () -> LicenseServices.acreditar("Ordem dos Veterinários", outraChave.getPublic(),
+                        List.of("Veterinária", "Veterinária"), master, new BlockChain()));
+        falhas += confirmarRecusa("acreditar um tipo que já é de outra entidade",
+                () -> LicenseServices.acreditar("Ordem dos Veterinários", outraChave.getPublic(),
+                        List.of("Veterinária", "Medicina"), master, new BlockChain()));
+        falhas += confirmarBool("tipos da Ordem dos Engenheiros lidos da cadeia",
+                LicenseServices.getAcreditacao(engenheiros.getPublic(), new BlockChain())
+                        .getTiposLicenca().equals(TIPOS_ENGENHEIROS), true);
+        LicenseCredential tipoErrado = new LicenseCredential("Tiago Reis", "30003", "Medicina",
+                "Ordem dos Engenheiros", agora, agora + 365 * DIA, engenheiros.getPublic(), titular.getPublic());
+        falhas += confirmarRecusa("emitir um tipo para o qual não está acreditada",
+                () -> LicenseServices.emitir(tipoErrado, engenheiros.getPublic(), engenheiros.getPrivate(), new BlockChain()));
+        LicenseCredential renovarTipoErrado = new LicenseCredential(nova2.getIdLicenca(), "Hugo Pinto",
+                nova2.getNumeroCedula(), "Medicina", "Ordem dos Engenheiros", agora, agora + 730 * DIA,
+                engenheiros.getPublic(), titular.getPublic());
+        falhas += confirmarRecusa("renovar mudando para um tipo não acreditado",
+                () -> LicenseServices.renovar(renovarTipoErrado, engenheiros.getPublic(), engenheiros.getPrivate(), new BlockChain()));
+        // registo escrito à mão (sem passar pelo emitir): o verificador tem de o apanhar
+        tipoErrado.sign(engenheiros.getPrivate());
+        new BlockChain().addData(LicenseRecord.emissao(tipoErrado, engenheiros.getPublic(), engenheiros.getPrivate()).toBase64());
+        guardar(tipoErrado, "tipo_nao_acreditado.lic");
+        falhas += confirmarVerificar("emissão de um tipo não acreditado", "tipo_nao_acreditado.lic",
+                LicenseStatus.EMISSOR_NAO_ACREDITADO);
 
         // ---- filtro de desserialização: um objeto que NÃO é uma credencial tem de ser rejeitado
         System.out.println();
@@ -328,10 +361,10 @@ public class CriarCenarioTeste {
         System.out.println();
         BlockChain copiaA = new BlockChain();
         BlockChain copiaB = new BlockChain();   // lida ANTES de A gravar
-        LicenseCredential credA = new LicenseCredential("Ana Dias", "20001", "Engenheiro Civil",
+        LicenseCredential credA = new LicenseCredential("Ana Dias", "20001", "Engenharia Civil",
                 "Ordem dos Engenheiros", agora, agora + 365 * DIA,
                 engenheiros.getPublic(), titular.getPublic());
-        LicenseCredential credB = new LicenseCredential("Bruno Reis", "20002", "Engenheiro Civil",
+        LicenseCredential credB = new LicenseCredential("Bruno Reis", "20002", "Engenharia Civil",
                 "Ordem dos Engenheiros", agora, agora + 365 * DIA,
                 engenheiros.getPublic(), titular.getPublic());
         LicenseServices.emitir(credA, engenheiros.getPublic(), engenheiros.getPrivate(), copiaA);
