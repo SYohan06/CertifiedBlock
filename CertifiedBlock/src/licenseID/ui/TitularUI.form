@@ -35,14 +35,14 @@
                   </Group>
               </Group>
               <EmptySpace pref="48" max="32767" attributes="0"/>
-              <Group type="103" groupAlignment="0" attributes="0">
-                  <Component id="lblNome" min="-2" pref="37" max="-2" attributes="0"/>
+              <Group type="103" groupAlignment="0" max="-2" attributes="0">
                   <Component id="btnExportar" min="-2" max="-2" attributes="0"/>
-                  <Component id="lblTipo" min="-2" pref="37" max="-2" attributes="0"/>
-                  <Component id="lblValidade" min="-2" pref="37" max="-2" attributes="0"/>
-                  <Component id="lblCedula" alignment="0" min="-2" pref="45" max="-2" attributes="0"/>
+                  <Component id="lblNome" max="32767" attributes="0"/>
+                  <Component id="lblCedula" alignment="0" max="32767" attributes="0"/>
+                  <Component id="lblTipo" alignment="0" max="32767" attributes="0"/>
+                  <Component id="lblValidade" alignment="0" pref="200" max="32767" attributes="0"/>
+                  <Component id="btnMostrarQR" min="-2" max="-2" attributes="0"/>
               </Group>
-              <EmptySpace min="-2" pref="84" max="-2" attributes="0"/>
           </Group>
       </Group>
     </DimensionLayout>
@@ -60,6 +60,8 @@
                       <Component id="lblTipo" min="-2" max="-2" attributes="0"/>
                       <EmptySpace type="unrelated" max="-2" attributes="0"/>
                       <Component id="lblValidade" min="-2" max="-2" attributes="0"/>
+                      <EmptySpace min="-2" pref="42" max="-2" attributes="0"/>
+                      <Component id="btnMostrarQR" min="-2" max="-2" attributes="0"/>
                   </Group>
               </Group>
               <EmptySpace min="-2" pref="36" max="-2" attributes="0"/>
@@ -77,11 +79,17 @@
       <Properties>
         <Property name="text" type="java.lang.String" value="Importar ficheiro"/>
       </Properties>
+      <Events>
+        <EventHandler event="actionPerformed" listener="java.awt.event.ActionListener" parameters="java.awt.event.ActionEvent" handler="btnImportarActionPerformed"/>
+      </Events>
     </Component>
     <Component class="javax.swing.JButton" name="btnExportar">
       <Properties>
         <Property name="text" type="java.lang.String" value="Exportar ficheiro"/>
       </Properties>
+      <Events>
+        <EventHandler event="actionPerformed" listener="java.awt.event.ActionListener" parameters="java.awt.event.ActionEvent" handler="btnExportarActionPerformed"/>
+      </Events>
     </Component>
     <Container class="javax.swing.JScrollPane" name="jScrollPane1">
       <AuxValues>
@@ -127,6 +135,14 @@
       <Properties>
         <Property name="text" type="java.lang.String" value="Validade"/>
       </Properties>
+    </Component>
+    <Component class="javax.swing.JButton" name="btnMostrarQR">
+      <Properties>
+        <Property name="text" type="java.lang.String" value="Mostrar QR"/>
+      </Properties>
+      <Events>
+        <EventHandler event="actionPerformed" listener="java.awt.event.ActionListener" parameters="java.awt.event.ActionEvent" handler="btnMostrarQRActionPerformed"/>
+      </Events>
     </Component>
   </SubComponents>
 </Form>

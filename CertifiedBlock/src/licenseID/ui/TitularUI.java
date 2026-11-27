@@ -9,7 +9,7 @@ package licenseID.ui;
  * @author yohan
  */
 public class TitularUI extends javax.swing.JFrame {
-    
+
     private static final java.util.logging.Logger logger = java.util.logging.Logger.getLogger(TitularUI.class.getName());
 
     /**
@@ -36,12 +36,15 @@ public class TitularUI extends javax.swing.JFrame {
         lblCedula = new javax.swing.JLabel();
         lblTipo = new javax.swing.JLabel();
         lblValidade = new javax.swing.JLabel();
+        btnMostrarQR = new javax.swing.JButton();
 
         setDefaultCloseOperation(javax.swing.WindowConstants.EXIT_ON_CLOSE);
 
         btnImportar.setText("Importar ficheiro");
+        btnImportar.addActionListener(this::btnImportarActionPerformed);
 
         btnExportar.setText("Exportar ficheiro");
+        btnExportar.addActionListener(this::btnExportarActionPerformed);
 
         lstCredencial.setModel(new javax.swing.AbstractListModel<String>() {
             String[] strings = { "Item 1", "Item 2", "Item 3", "Item 4", "Item 5" };
@@ -58,6 +61,9 @@ public class TitularUI extends javax.swing.JFrame {
 
         lblValidade.setText("Validade");
 
+        btnMostrarQR.setText("Mostrar QR");
+        btnMostrarQR.addActionListener(this::btnMostrarQRActionPerformed);
+
         javax.swing.GroupLayout layout = new javax.swing.GroupLayout(getContentPane());
         getContentPane().setLayout(layout);
         layout.setHorizontalGroup(
@@ -71,13 +77,13 @@ public class TitularUI extends javax.swing.JFrame {
                         .addGap(40, 40, 40)
                         .addComponent(jScrollPane1, javax.swing.GroupLayout.PREFERRED_SIZE, 206, javax.swing.GroupLayout.PREFERRED_SIZE)))
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED, 48, Short.MAX_VALUE)
-                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                    .addComponent(lblNome, javax.swing.GroupLayout.PREFERRED_SIZE, 37, javax.swing.GroupLayout.PREFERRED_SIZE)
+                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING, false)
                     .addComponent(btnExportar)
-                    .addComponent(lblTipo, javax.swing.GroupLayout.PREFERRED_SIZE, 37, javax.swing.GroupLayout.PREFERRED_SIZE)
-                    .addComponent(lblValidade, javax.swing.GroupLayout.PREFERRED_SIZE, 37, javax.swing.GroupLayout.PREFERRED_SIZE)
-                    .addComponent(lblCedula, javax.swing.GroupLayout.PREFERRED_SIZE, 45, javax.swing.GroupLayout.PREFERRED_SIZE))
-                .addGap(84, 84, 84))
+                    .addComponent(lblNome, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+                    .addComponent(lblCedula, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+                    .addComponent(lblTipo, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+                    .addComponent(lblValidade, javax.swing.GroupLayout.DEFAULT_SIZE, 200, Short.MAX_VALUE)
+                    .addComponent(btnMostrarQR)))
         );
         layout.setVerticalGroup(
             layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
@@ -92,7 +98,9 @@ public class TitularUI extends javax.swing.JFrame {
                         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
                         .addComponent(lblTipo)
                         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
-                        .addComponent(lblValidade)))
+                        .addComponent(lblValidade)
+                        .addGap(42, 42, 42)
+                        .addComponent(btnMostrarQR)))
                 .addGap(36, 36, 36)
                 .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
                     .addComponent(btnImportar)
@@ -103,19 +111,102 @@ public class TitularUI extends javax.swing.JFrame {
         pack();
     }// </editor-fold>//GEN-END:initComponents
 
+    private void btnImportarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnImportarActionPerformed
+        importarFicheiro();
+    }//GEN-LAST:event_btnImportarActionPerformed
+
+    private void btnMostrarQRActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnMostrarQRActionPerformed
+        mostrarQR();
+    }//GEN-LAST:event_btnMostrarQRActionPerformed
+
+    private void btnExportarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnExportarActionPerformed
+        exportarFicheiro();
+    }//GEN-LAST:event_btnExportarActionPerformed
+
     /**
      * @param args the command line arguments
      */
-    
-    private void importarFicheiro(){
-        
+    private static final java.time.format.DateTimeFormatter FORMATO_DATA
+            = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")
+                    .withZone(java.time.ZoneId.systemDefault());
+
+    private licenseID.core.LicenseCredential credencialAtual;   // a credencial importada
+
+    private void importarFicheiro() {
+        javax.swing.JFileChooser fc = new javax.swing.JFileChooser(".");
+        fc.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter(
+                "Credenciais (*.lic)", "lic"));
+        if (fc.showOpenDialog(this) != javax.swing.JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        try {
+            String texto = java.nio.file.Files.readString(fc.getSelectedFile().toPath()).trim();
+            credencialAtual = licenseID.core.LicenseCredential.fromBase64(texto);
+            mostrar(credencialAtual);
+        } catch (Exception ex) {
+            javax.swing.JOptionPane.showMessageDialog(this,
+                    "O ficheiro não é uma credencial válida.",
+                    "Erro", javax.swing.JOptionPane.ERROR_MESSAGE);
+        }
     }
-    
-    private void exportarFicheiro(){
-        
+
+    private void mostrar(licenseID.core.LicenseCredential c) {
+        lblNome.setText("Titular: " + c.getNomeTitular());
+        lblCedula.setText("Nº cédula: " + c.getNumeroCedula());
+        lblTipo.setText("Tipo: " + c.getTipoLicenca());
+        lblValidade.setText("Validade: "
+                + FORMATO_DATA.format(java.time.Instant.ofEpochMilli(c.getDataValidade())));
     }
-    
-    
+
+    private void mostrarQR() {
+        if (credencialAtual == null) {
+            javax.swing.JOptionPane.showMessageDialog(this,
+                    "Importe primeiro uma credencial.",
+                    "Aviso", javax.swing.JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        try {
+            java.awt.image.BufferedImage img = QRUtils.gerarQR(credencialAtual, 450);
+            javax.swing.JOptionPane.showMessageDialog(this,
+                    new javax.swing.ImageIcon(img),
+                    "QR da credencial", javax.swing.JOptionPane.PLAIN_MESSAGE);
+        } catch (Exception ex) {
+            javax.swing.JOptionPane.showMessageDialog(this,
+                    "Não foi possível gerar o QR: " + ex.getMessage(),
+                    "Erro", javax.swing.JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    private void exportarFicheiro() {
+        if (credencialAtual == null) {
+            javax.swing.JOptionPane.showMessageDialog(this,
+                    "Importe primeiro uma credencial.",
+                    "Aviso", javax.swing.JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        javax.swing.JFileChooser fc = new javax.swing.JFileChooser(".");
+        fc.setSelectedFile(new java.io.File(credencialAtual.getIdLicenca() + ".lic"));
+        if (fc.showSaveDialog(this) != javax.swing.JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        java.io.File lic = fc.getSelectedFile();
+        // o PNG fica ao lado, com o mesmo nome base
+        String base = lic.getName().replaceAll("\\.lic$", "");
+        java.io.File png = new java.io.File(lic.getParentFile(), base + ".png");
+        try {
+            String texto = credencialAtual.toBase64();
+            java.nio.file.Files.writeString(lic.toPath(), texto);
+            QRUtils.guardarQR(credencialAtual, png);
+            javax.swing.JOptionPane.showMessageDialog(this,
+                    "Guardado:\n" + lic.getName() + "\n" + png.getName(),
+                    "Exportar", javax.swing.JOptionPane.INFORMATION_MESSAGE);
+        } catch (Exception ex) {
+            javax.swing.JOptionPane.showMessageDialog(this,
+                    "Não foi possível exportar: " + ex.getMessage(),
+                    "Erro", javax.swing.JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
     public static void main(String args[]) {
         /* Set the Nimbus look and feel */
         //<editor-fold defaultstate="collapsed" desc=" Look and feel setting code (optional) ">
@@ -141,6 +232,7 @@ public class TitularUI extends javax.swing.JFrame {
     // Variables declaration - do not modify//GEN-BEGIN:variables
     private javax.swing.JButton btnExportar;
     private javax.swing.JButton btnImportar;
+    private javax.swing.JButton btnMostrarQR;
     private javax.swing.JScrollPane jScrollPane1;
     private javax.swing.JLabel lblCedula;
     private javax.swing.JLabel lblNome;
