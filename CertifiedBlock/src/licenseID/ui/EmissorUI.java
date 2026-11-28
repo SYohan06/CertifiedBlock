@@ -16,7 +16,7 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.security.PrivateKey;
 import java.security.PublicKey;
-import java.text.SimpleDateFormat;
+import java.text.Normalizer;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -29,15 +29,16 @@ import java.util.List;
 import java.util.concurrent.ExecutionException;
 import javax.swing.DefaultComboBoxModel;
 import javax.swing.JFileChooser;
-import javax.swing.JFormattedTextField;
 import javax.swing.JOptionPane;
 import javax.swing.JTable;
 import javax.swing.ListSelectionModel;
+import javax.swing.RowFilter;
 import javax.swing.SwingWorker;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
-import javax.swing.text.DateFormatter;
-import javax.swing.text.DefaultFormatterFactory;
+import javax.swing.table.TableRowSorter;
 import licenseID.core.AccreditationRecord;
 import licenseID.core.LicenseCredential;
 import licenseID.core.LicenseRecord;
@@ -74,6 +75,9 @@ public class EmissorUI extends javax.swing.JFrame {
     
     private LocalDate dataValidade;    
     
+    // ---- aba Consultar
+    private TableRowSorter<DefaultTableModel> ordenador;   // ordena e filtra a tabela
+    
     
     /**
      * Creates new form EmissorUI
@@ -81,7 +85,7 @@ public class EmissorUI extends javax.swing.JFrame {
     public EmissorUI() {
         initComponents();
         configurarJanela();
-        configurarTabela();
+        
         entrarComoEmissor(EMISSOR_POR_DEFEITO, PASSWORD_POR_DEFEITO);
     }
     
@@ -104,6 +108,7 @@ public class EmissorUI extends javax.swing.JFrame {
         // ---- aba Emitir--------
         cbTipo.setModel(new DefaultComboBoxModel<>());   // os tipos vêm da acreditação
         FiltroLetras.aplicar(txtNome);                  // o nome só aceita letras e espaços
+        FiltroDigitos.aplicar(txtCedula, 6);  
         // a validade escolhe-se num calendário (clicar no campo)
         txtValidade.setFormatterFactory(null);
         txtValidade.setEditable(false);
@@ -122,6 +127,8 @@ public class EmissorUI extends javax.swing.JFrame {
         btnEmitir.setEnabled(false);
         btnChaveTitular.addActionListener(e -> escolherChaveTitular());
         btnEmitir.addActionListener(e -> emitir());
+        
+        configurarTabela();
 
         setLocationRelativeTo(null);
     }
@@ -227,6 +234,11 @@ public class EmissorUI extends javax.swing.JFrame {
         }
         if (tipo == null) {
             mostrarEstadoEmitir("Escolha o tipo de licença.", new Color(190, 0, 0));
+            return;
+        }
+        if (!cedula.matches("[1-9][0-9]{4,5}")) {
+            mostrarEstadoEmitir("A cédula tem de ter 5 ou 6 algarismos e não pode começar por 0.",
+                    new Color(190, 0, 0));
             return;
         }
         LocalDate data;
@@ -437,9 +449,9 @@ public class EmissorUI extends javax.swing.JFrame {
     // -------------------------- ABA CONSULTAR --------------------------------
     
     /** Prepara a tabela: colunas, ordenação e cores do estado. */
-    private void configurarTabela() {
+        private void configurarTabela() {
         tblLicencas.setModel(new DefaultTableModel(
-                new String[]{"Titular", "Cédula", "Tipo", "Data de emissão", "Validade", "Estado"}, 0) {
+                new String[]{"Titular", "Cédula", "Tipo", "Emitida em", "Validade", "Estado"}, 0) {
             @Override
             public boolean isCellEditable(int linha, int coluna) {
                 return false;   // só para consulta
@@ -455,16 +467,16 @@ public class EmissorUI extends javax.swing.JFrame {
                 };
             }
         });
-        tblLicencas.setAutoCreateRowSorter(true);          // clicar no cabeçalho ordena
+        ordenador = new TableRowSorter<>((DefaultTableModel) tblLicencas.getModel());
+        tblLicencas.setRowSorter(ordenador);               // clicar no cabeçalho ordena; também filtra
         tblLicencas.getTableHeader().setReorderingAllowed(false);
         tblLicencas.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        
+
         // larguras: estreitas para a cédula e as datas, mais larga para o tipo
         int[] larguras = {110, 60, 190, 90, 90, 100};
         for (int i = 0; i < larguras.length; i++) {
             tblLicencas.getColumnModel().getColumn(i).setPreferredWidth(larguras[i]);
         }
-
         // texto completo ao passar o rato (para nomes ou tipos compridos)
         tblLicencas.setDefaultRenderer(String.class, new DefaultTableCellRenderer() {
             @Override
@@ -499,6 +511,17 @@ public class EmissorUI extends javax.swing.JFrame {
         });
         lblEstadoConsultar.setText(" ");
 
+        // pesquisa (filtra enquanto se escreve), filtro por estado e botão Atualizar
+        txtPesquisa.setToolTipText("Nome ou nº de cédula");
+        txtPesquisa.getDocument().addDocumentListener(new DocumentListener() {
+            @Override public void insertUpdate(DocumentEvent e) { aplicarFiltro(); }
+            @Override public void removeUpdate(DocumentEvent e) { aplicarFiltro(); }
+            @Override public void changedUpdate(DocumentEvent e) { aplicarFiltro(); }
+        });
+        cbFiltroEstado.setModel(new DefaultComboBoxModel<>(FILTROS_ESTADO));
+        cbFiltroEstado.addActionListener(e -> aplicarFiltro());
+        btnAtualizar.addActionListener(e -> carregarLicencas());
+
         // sempre que se abre a aba Consultar, a lista é atualizada
         tabAcoesEmissor.addChangeListener(e -> {
             if (tabAcoesEmissor.getSelectedComponent() == abaConsultar) {
@@ -518,6 +541,61 @@ public class EmissorUI extends javax.swing.JFrame {
             case EMISSOR_NAO_ACREDITADO -> "Emissor não acreditado";
         };
     }
+    
+        /** Opções da combo; a posição de cada uma corresponde a ESTADOS_FILTRO. */
+    private static final String[] FILTROS_ESTADO =
+            {"Todos", "Válidas", "Revogadas", "Caducadas", "Substituídas"};
+    private static final LicenseStatus[] ESTADOS_FILTRO =
+            {null, LicenseStatus.VALIDA, LicenseStatus.REVOGADA, LicenseStatus.CADUCADA, LicenseStatus.SUBSTITUIDA};
+    
+    
+      /**
+     * Mostra só as linhas que batem com a pesquisa (nome ou cédula) e com o
+     * estado escolhido. Não volta a ler a blockchain: filtra o que já está na tabela.
+     */
+    private void aplicarFiltro() {
+        String pesquisa = semAcentos(txtPesquisa.getText().trim());
+        int escolha = Math.max(cbFiltroEstado.getSelectedIndex(), 0);
+        LicenseStatus estado = ESTADOS_FILTRO[escolha];
+
+        if (pesquisa.isEmpty() && estado == null) {
+            ordenador.setRowFilter(null);   // sem filtro: mostra tudo
+        } else {
+            ordenador.setRowFilter(new RowFilter<DefaultTableModel, Integer>() {
+                @Override
+                public boolean include(Entry<? extends DefaultTableModel, ? extends Integer> linha) {
+                    String nome = semAcentos((String) linha.getValue(0));
+                    String cedula = (String) linha.getValue(1);
+                    boolean bateTexto = pesquisa.isEmpty()
+                            || nome.contains(pesquisa) || cedula.contains(pesquisa);
+                    boolean bateEstado = estado == null || linha.getValue(5) == estado;
+                    return bateTexto && bateEstado;
+                }
+            });
+        }
+        mostrarContagem();
+    }
+    
+        /** "11 licença(s) emitida(s)." ou, com filtro, "2 de 11 licença(s)." */
+    private void mostrarContagem() {
+        int total = tblLicencas.getModel().getRowCount();
+        int visiveis = tblLicencas.getRowCount();
+        if (total == 0) {
+            lblEstadoConsultar.setText("Ainda não há licenças emitidas por esta entidade.");
+        } else if (visiveis == total) {
+            lblEstadoConsultar.setText(total + " licença(s) emitida(s).");
+        } else {
+            lblEstadoConsultar.setText(visiveis + " de " + total + " licença(s).");
+        }
+        lblEstadoConsultar.setForeground(Color.DARK_GRAY);
+    }
+
+    /** "Sílva" -> "silva": a pesquisa ignora acentos e maiúsculas. */
+    private static String semAcentos(String texto) {
+        return Normalizer.normalize(texto, Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "").toLowerCase();
+    }
+    
     
     /**
      * Lê os .lic de credenciais_emitidas/ deste emissor e pergunta à blockchain
@@ -593,6 +671,8 @@ public class EmissorUI extends javax.swing.JFrame {
         }.execute();
     }
     
+    // -----------------ABA CONSULTAR---------------------------------
+    
     
     
 
@@ -628,10 +708,15 @@ public class EmissorUI extends javax.swing.JFrame {
         jScrollPane1 = new javax.swing.JScrollPane();
         txtCredencial = new javax.swing.JTextArea();
         abaConsultar = new javax.swing.JPanel();
+        lblEstadoConsultar = new javax.swing.JLabel();
         jScrollPane2 = new javax.swing.JScrollPane();
         tblLicencas = new javax.swing.JTable();
+        lblProcurar = new javax.swing.JLabel();
+        txtPesquisa = new javax.swing.JTextField();
+        btnAtualizar = new javax.swing.JButton();
+        cbFiltroEstado = new javax.swing.JComboBox<>();
+        lblEstadoCb = new javax.swing.JLabel();
         lblEmissor = new javax.swing.JLabel();
-        lblEstadoConsultar = new javax.swing.JLabel();
 
         setDefaultCloseOperation(javax.swing.WindowConstants.EXIT_ON_CLOSE);
         setTitle("Emissor - Início");
@@ -691,7 +776,7 @@ public class EmissorUI extends javax.swing.JFrame {
                             .addComponent(lblChaveTitular))
                         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                         .addGroup(abaEmitirLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                            .addComponent(cbTipo, 0, 242, Short.MAX_VALUE)
+                            .addComponent(cbTipo, 0, 254, Short.MAX_VALUE)
                             .addComponent(txtCedula)
                             .addComponent(txtNome)
                             .addComponent(txtValidade))
@@ -725,7 +810,7 @@ public class EmissorUI extends javax.swing.JFrame {
                 .addComponent(btnEmitir)
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                 .addComponent(lblEstadoEmitir)
-                .addContainerGap(20, Short.MAX_VALUE))
+                .addContainerGap(130, Short.MAX_VALUE))
         );
 
         tabAcoesEmissor.addTab("Emitir", abaEmitir);
@@ -734,11 +819,11 @@ public class EmissorUI extends javax.swing.JFrame {
         abaRenovar.setLayout(abaRenovarLayout);
         abaRenovarLayout.setHorizontalGroup(
             abaRenovarLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-            .addGap(0, 496, Short.MAX_VALUE)
+            .addGap(0, 508, Short.MAX_VALUE)
         );
         abaRenovarLayout.setVerticalGroup(
             abaRenovarLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-            .addGap(0, 307, Short.MAX_VALUE)
+            .addGap(0, 417, Short.MAX_VALUE)
         );
 
         tabAcoesEmissor.addTab("Renovar", abaRenovar);
@@ -772,7 +857,7 @@ public class EmissorUI extends javax.swing.JFrame {
                     .addGroup(abaRevogarLayout.createSequentialGroup()
                         .addGap(55, 55, 55)
                         .addComponent(lblEstado, javax.swing.GroupLayout.PREFERRED_SIZE, 123, javax.swing.GroupLayout.PREFERRED_SIZE)))
-                .addContainerGap(178, Short.MAX_VALUE))
+                .addContainerGap(190, Short.MAX_VALUE))
         );
         abaRevogarLayout.setVerticalGroup(
             abaRevogarLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
@@ -780,7 +865,7 @@ public class EmissorUI extends javax.swing.JFrame {
                 .addGap(27, 27, 27)
                 .addComponent(btnEscolherCred)
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
-                .addComponent(jScrollPane1, javax.swing.GroupLayout.DEFAULT_SIZE, 87, Short.MAX_VALUE)
+                .addComponent(jScrollPane1, javax.swing.GroupLayout.DEFAULT_SIZE, 197, Short.MAX_VALUE)
                 .addGap(18, 18, 18)
                 .addComponent(btnRevogar, javax.swing.GroupLayout.PREFERRED_SIZE, 38, javax.swing.GroupLayout.PREFERRED_SIZE)
                 .addGap(18, 18, 18)
@@ -789,6 +874,10 @@ public class EmissorUI extends javax.swing.JFrame {
         );
 
         tabAcoesEmissor.addTab("Revogar", abaRevogar);
+
+        abaConsultar.setPreferredSize(new java.awt.Dimension(508, 360));
+
+        lblEstadoConsultar.setText("jLabel1");
 
         tblLicencas.setModel(new javax.swing.table.DefaultTableModel(
             new Object [][] {
@@ -826,19 +915,54 @@ public class EmissorUI extends javax.swing.JFrame {
             tblLicencas.getColumnModel().getColumn(5).setResizable(false);
         }
 
+        lblProcurar.setText("Procurar:");
+
+        btnAtualizar.setText("Atualizar");
+
+        cbFiltroEstado.setModel(new javax.swing.DefaultComboBoxModel<>(new String[] { "Item 1", "Item 2", "Item 3", "Item 4" }));
+
+        lblEstadoCb.setText("Estado:");
+
         javax.swing.GroupLayout abaConsultarLayout = new javax.swing.GroupLayout(abaConsultar);
         abaConsultar.setLayout(abaConsultarLayout);
         abaConsultarLayout.setHorizontalGroup(
             abaConsultarLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
             .addGroup(abaConsultarLayout.createSequentialGroup()
-                .addComponent(jScrollPane2, javax.swing.GroupLayout.PREFERRED_SIZE, 496, javax.swing.GroupLayout.PREFERRED_SIZE)
-                .addGap(0, 0, Short.MAX_VALUE))
+                .addGroup(abaConsultarLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                    .addGroup(javax.swing.GroupLayout.Alignment.TRAILING, abaConsultarLayout.createSequentialGroup()
+                        .addContainerGap(javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+                        .addGroup(abaConsultarLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                            .addGroup(abaConsultarLayout.createSequentialGroup()
+                                .addGap(6, 6, 6)
+                                .addComponent(lblEstadoConsultar, javax.swing.GroupLayout.PREFERRED_SIZE, 162, javax.swing.GroupLayout.PREFERRED_SIZE))
+                            .addComponent(jScrollPane2, javax.swing.GroupLayout.PREFERRED_SIZE, 496, javax.swing.GroupLayout.PREFERRED_SIZE)))
+                    .addGroup(abaConsultarLayout.createSequentialGroup()
+                        .addGap(18, 18, 18)
+                        .addComponent(lblProcurar, javax.swing.GroupLayout.PREFERRED_SIZE, 62, javax.swing.GroupLayout.PREFERRED_SIZE)
+                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                        .addComponent(txtPesquisa, javax.swing.GroupLayout.PREFERRED_SIZE, 157, javax.swing.GroupLayout.PREFERRED_SIZE)
+                        .addGap(32, 32, 32)
+                        .addComponent(lblEstadoCb, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                        .addComponent(cbFiltroEstado, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                        .addGap(18, 18, 18)
+                        .addComponent(btnAtualizar)))
+                .addContainerGap())
         );
         abaConsultarLayout.setVerticalGroup(
             abaConsultarLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-            .addGroup(javax.swing.GroupLayout.Alignment.TRAILING, abaConsultarLayout.createSequentialGroup()
-                .addContainerGap(7, Short.MAX_VALUE)
-                .addComponent(jScrollPane2, javax.swing.GroupLayout.PREFERRED_SIZE, 294, javax.swing.GroupLayout.PREFERRED_SIZE)
+            .addGroup(abaConsultarLayout.createSequentialGroup()
+                .addContainerGap(8, Short.MAX_VALUE)
+                .addGroup(abaConsultarLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
+                    .addComponent(lblProcurar)
+                    .addComponent(txtPesquisa, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                    .addComponent(btnAtualizar)
+                    .addComponent(cbFiltroEstado, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                    .addComponent(lblEstadoCb))
+                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
+                .addComponent(jScrollPane2, javax.swing.GroupLayout.PREFERRED_SIZE, 342, javax.swing.GroupLayout.PREFERRED_SIZE)
+                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                .addComponent(lblEstadoConsultar)
                 .addContainerGap())
         );
 
@@ -846,18 +970,14 @@ public class EmissorUI extends javax.swing.JFrame {
 
         lblEmissor.setText("Nome do emissor aqui");
 
-        lblEstadoConsultar.setText("jLabel1");
-
         javax.swing.GroupLayout layout = new javax.swing.GroupLayout(getContentPane());
         getContentPane().setLayout(layout);
         layout.setHorizontalGroup(
             layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-            .addComponent(tabAcoesEmissor, javax.swing.GroupLayout.DEFAULT_SIZE, 496, Short.MAX_VALUE)
+            .addComponent(tabAcoesEmissor, javax.swing.GroupLayout.DEFAULT_SIZE, 508, Short.MAX_VALUE)
             .addGroup(layout.createSequentialGroup()
                 .addContainerGap()
-                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                    .addComponent(lblEstadoConsultar, javax.swing.GroupLayout.PREFERRED_SIZE, 162, javax.swing.GroupLayout.PREFERRED_SIZE)
-                    .addComponent(lblEmissor, javax.swing.GroupLayout.PREFERRED_SIZE, 282, javax.swing.GroupLayout.PREFERRED_SIZE))
+                .addComponent(lblEmissor, javax.swing.GroupLayout.PREFERRED_SIZE, 282, javax.swing.GroupLayout.PREFERRED_SIZE)
                 .addContainerGap(javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
         );
         layout.setVerticalGroup(
@@ -866,10 +986,8 @@ public class EmissorUI extends javax.swing.JFrame {
                 .addGap(14, 14, 14)
                 .addComponent(lblEmissor)
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                .addComponent(tabAcoesEmissor, javax.swing.GroupLayout.PREFERRED_SIZE, 342, javax.swing.GroupLayout.PREFERRED_SIZE)
-                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                .addComponent(lblEstadoConsultar)
-                .addContainerGap(31, Short.MAX_VALUE))
+                .addComponent(tabAcoesEmissor, javax.swing.GroupLayout.DEFAULT_SIZE, 452, Short.MAX_VALUE)
+                .addContainerGap())
         );
 
         pack();
@@ -905,10 +1023,12 @@ public class EmissorUI extends javax.swing.JFrame {
     private javax.swing.JPanel abaEmitir;
     private javax.swing.JPanel abaRenovar;
     private javax.swing.JPanel abaRevogar;
+    private javax.swing.JButton btnAtualizar;
     private javax.swing.JButton btnChaveTitular;
     private javax.swing.JButton btnEmitir;
     private javax.swing.JButton btnEscolherCred;
     private javax.swing.JButton btnRevogar;
+    private javax.swing.JComboBox<String> cbFiltroEstado;
     private javax.swing.JComboBox<String> cbTipo;
     private javax.swing.JScrollPane jScrollPane1;
     private javax.swing.JScrollPane jScrollPane2;
@@ -917,16 +1037,19 @@ public class EmissorUI extends javax.swing.JFrame {
     private javax.swing.JLabel lblDataValidade;
     private javax.swing.JLabel lblEmissor;
     private javax.swing.JLabel lblEstado;
+    private javax.swing.JLabel lblEstadoCb;
     private javax.swing.JLabel lblEstadoConsultar;
     private javax.swing.JLabel lblEstadoEmitir;
     private javax.swing.JLabel lblNCedula;
     private javax.swing.JLabel lblNome;
+    private javax.swing.JLabel lblProcurar;
     private javax.swing.JLabel lblTipo;
     private javax.swing.JTabbedPane tabAcoesEmissor;
     private javax.swing.JTable tblLicencas;
     private javax.swing.JTextField txtCedula;
     private javax.swing.JTextArea txtCredencial;
     private javax.swing.JTextField txtNome;
+    private javax.swing.JTextField txtPesquisa;
     private javax.swing.JFormattedTextField txtValidade;
     // End of variables declaration//GEN-END:variables
 }
