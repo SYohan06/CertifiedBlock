@@ -9,15 +9,24 @@ import java.awt.Color;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
 import java.security.PrivateKey;
 import java.security.PublicKey;
+import java.text.SimpleDateFormat;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
 import java.util.concurrent.ExecutionException;
+import javax.swing.DefaultComboBoxModel;
 import javax.swing.JFileChooser;
+import javax.swing.JFormattedTextField;
 import javax.swing.JOptionPane;
 import javax.swing.SwingWorker;
+import javax.swing.text.DateFormatter;
+import javax.swing.text.DefaultFormatterFactory;
 import licenseID.core.AccreditationRecord;
 import licenseID.core.LicenseCredential;
 import licenseID.core.LicenseRecord;
@@ -40,6 +49,16 @@ public class EmissorUI extends javax.swing.JFrame {
     private PublicKey chavePublica;           // do emissor que está a usar a janela
     private PrivateKey chavePrivada;
     private LicenseCredential licencaEscolhida;
+    
+    
+    // ---- aba Emitir
+    private static final DateTimeFormatter FORMATO_VALIDADE =
+            DateTimeFormatter.ofPattern("dd/MM/uuuu").withResolverStyle(ResolverStyle.STRICT);
+    private static final String PASTA_EMITIDAS = "credenciais_emitidas";
+
+    private String nomeEmissor;               // nome da entidade, lido da acreditação na cadeia
+    private PublicKey chaveTitular;           // chave pública do titular (ficheiro .pub)
+    
     
     /**
      * Creates new form EmissorUI
@@ -64,6 +83,22 @@ public class EmissorUI extends javax.swing.JFrame {
 
         btnEscolherCred.addActionListener(e -> escolherLicenca());
         btnRevogar.addActionListener(e -> revogar());
+        setLocationRelativeTo(null);
+        
+        // ---- aba Emitir
+        cbTipo.setModel(new DefaultComboBoxModel<>());   // os tipos vêm da acreditação
+        SimpleDateFormat sdf = new SimpleDateFormat("dd/MM/yyyy");
+        sdf.setLenient(false);
+        txtValidade.setFormatterFactory(new DefaultFormatterFactory(new DateFormatter(sdf)));
+        txtValidade.setFocusLostBehavior(JFormattedTextField.COMMIT);   // não apagar o que se escreveu
+        txtValidade.setToolTipText("dd/mm/aaaa");
+        lblChaveEscolhida.setText("Nenhuma chave escolhida.");
+        lblEstadoEmitir.setText(" ");
+        btnChaveTitular.setEnabled(false);
+        btnEmitir.setEnabled(false);
+        btnChaveTitular.addActionListener(e -> escolherChaveTitular());
+        btnEmitir.addActionListener(e -> emitir());
+
         setLocationRelativeTo(null);
     }
     
@@ -110,6 +145,154 @@ public class EmissorUI extends javax.swing.JFrame {
         }.execute();
     }
     
+    /** -------------------------- ABA EMITIR -----------------------------*/
+    
+      /** Botão "Escolher chave...": a chave pública do titular (ficheiro .pub). */
+    private void escolherChaveTitular() {
+        JFileChooser fc = new JFileChooser(new File("."));
+        fc.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("Chaves públicas (*.pub)", "pub"));
+        if (fc.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
+            selecionarChaveTitular(fc.getSelectedFile());
+        }
+    }
+
+    private void selecionarChaveTitular(File f) {
+        try {
+            chaveTitular = SecurityUtils.loadPublicKey(f.getPath());
+            lblChaveEscolhida.setText(f.getName());
+            mostrarEstadoEmitir(" ", Color.DARK_GRAY);
+        } catch (Exception ex) {
+            chaveTitular = null;
+            lblChaveEscolhida.setText("Nenhuma chave escolhida.");
+            mostrarEstadoEmitir("O ficheiro " + f.getName() + " não é uma chave pública válida.",
+                    new Color(190, 0, 0));
+        }
+    }
+
+    /** Botão "Emitir licença": valida o formulário e cria a credencial. */
+    private void emitir() {
+        String nome = txtNome.getText().trim();
+        String cedula = txtCedula.getText().trim();
+        String tipo = (String) cbTipo.getSelectedItem();
+        String textoData = txtValidade.getText().trim();
+
+        if (nome.isEmpty() || cedula.isEmpty()) {
+            mostrarEstadoEmitir("Preencha o nome e o número de cédula.", new Color(190, 0, 0));
+            return;
+        }
+        if (nome.contains("|") || cedula.contains("|")) {
+            mostrarEstadoEmitir("O nome e a cédula não podem ter o carácter '|'.", new Color(190, 0, 0));
+            return;
+        }
+        if (tipo == null) {
+            mostrarEstadoEmitir("Escolha o tipo de licença.", new Color(190, 0, 0));
+            return;
+        }
+        LocalDate data;
+        try {
+            data = LocalDate.parse(textoData, FORMATO_VALIDADE);
+        } catch (DateTimeParseException ex) {
+            mostrarEstadoEmitir("Data de validade inválida. Use o formato dd/mm/aaaa.", new Color(190, 0, 0));
+            return;
+        }
+        if (!data.isAfter(LocalDate.now())) {
+            mostrarEstadoEmitir("A data de validade tem de ser depois de hoje.", new Color(190, 0, 0));
+            return;
+        }
+        if (chaveTitular == null) {
+            mostrarEstadoEmitir("Escolha a chave pública do titular.", new Color(190, 0, 0));
+            return;
+        }
+
+        long agora = System.currentTimeMillis();
+        // válida até ao fim do dia escolhido
+        long validade = data.plusDays(1).atStartOfDay(ZoneId.systemDefault())
+                .toInstant().toEpochMilli() - 1;
+
+        LicenseCredential c;
+        try {
+            c = new LicenseCredential(nome, cedula, tipo, nomeEmissor,
+                    agora, validade, chavePublica, chaveTitular);
+        } catch (Exception ex) {
+            mostrarEstadoEmitir("Não foi possível criar a credencial: " + ex.getMessage(), new Color(190, 0, 0));
+            return;
+        }
+        executarEmissao(c);
+    }
+
+    /** Escreve a emissão na blockchain numa thread à parte (minerar demora). */
+    private void executarEmissao(LicenseCredential c) {
+        btnEmitir.setEnabled(false);
+        btnChaveTitular.setEnabled(false);
+        mostrarEstadoEmitir("A minerar o bloco da emissão...", Color.DARK_GRAY);
+
+        new SwingWorker<LicenseRecord, Void>() {
+            @Override
+            protected LicenseRecord doInBackground() throws Exception {
+                // o emitir assina a credencial: só depois dele é que se grava o .lic
+                return LicenseServices.emitir(c, chavePublica, chavePrivada, new BlockChain());
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    get();
+                    try {
+                        Path ficheiro = guardarCredencial(c);
+                        mostrarEstadoEmitir("Licença emitida. Credencial gravada em " + ficheiro,
+                                new Color(0, 140, 0));
+                        limparFormulario();
+                    } catch (Exception ex) {
+                        mostrarEstadoEmitir("A licença foi emitida na blockchain, mas não foi possível "
+                                + "gravar o .lic: " + ex.getMessage(), new Color(190, 0, 0));
+                    }
+                } catch (ExecutionException ex) {
+                    Throwable causa = ex.getCause();
+                    if (causa instanceof LicenseServices.OperacaoRecusadaException) {
+                        mostrarEstadoEmitir("Emissão recusada: " + causa.getMessage(), new Color(190, 0, 0));
+                    } else if (causa instanceof LicenseServices.CadeiaInvalidaException) {
+                        mostrarEstadoEmitir("A blockchain está corrompida: " + causa.getMessage(), new Color(190, 0, 0));
+                    } else {
+                        mostrarEstadoEmitir("Erro ao emitir: " + causa.getMessage(), new Color(190, 0, 0));
+                    }
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                } finally {
+                    btnEmitir.setEnabled(true);
+                    btnChaveTitular.setEnabled(true);
+                }
+            }
+        }.execute();
+    }
+
+    /** Grava a credencial (já assinada) em credenciais_emitidas/Nome_xxxxxxxx.lic */
+    private Path guardarCredencial(LicenseCredential c) throws Exception {
+        Path pasta = Path.of(PASTA_EMITIDAS);
+        Files.createDirectories(pasta);
+        String nomeFicheiro = c.getNomeTitular().replaceAll("[^\\p{L}\\p{N}]+", "_")
+                + "_" + c.getIdLicenca().substring(0, 8) + ".lic";
+        Path ficheiro = pasta.resolve(nomeFicheiro);
+        Files.writeString(ficheiro, c.toBase64());
+        return ficheiro;
+    }
+
+    private void limparFormulario() {
+        txtNome.setText("");
+        txtCedula.setText("");
+        txtValidade.setValue(null);
+        chaveTitular = null;
+        lblChaveEscolhida.setText("Nenhuma chave escolhida.");
+    }
+
+    private void mostrarEstadoEmitir(String texto, Color cor) {
+        lblEstadoEmitir.setText(texto);
+        lblEstadoEmitir.setForeground(cor);
+    }
+    
+    
+    /** -------------------------- ABA REVOGAR -----------------------------*/
+    
+    
     /** Botão "Escolher credencial": abre um .lic e mostra de quem é. */
     private void escolherLicenca() {
         JFileChooser fc = new JFileChooser(new File("testes_verificacao").isDirectory()
@@ -152,7 +335,7 @@ public class EmissorUI extends javax.swing.JFrame {
         if (resposta == JOptionPane.YES_OPTION) {
             executarRevogacao();
         }
-    }
+    } 
     
     /** Escreve a revogação na blockchain numa thread à parte (minerar demora). */
     private void executarRevogacao() {
@@ -191,6 +374,8 @@ public class EmissorUI extends javax.swing.JFrame {
         }.execute();
     }
     
+    /** -------------------------- ABA REVOGAR -----------------------------*/
+    
     private void mostrarEstado(String texto, Color cor) {
         lblEstado.setText(texto);
         lblEstado.setForeground(cor);
@@ -211,16 +396,17 @@ public class EmissorUI extends javax.swing.JFrame {
         abaEmitir = new javax.swing.JPanel();
         lblNome = new javax.swing.JLabel();
         lblNCedula = new javax.swing.JLabel();
-        jComboBox1 = new javax.swing.JComboBox<>();
-        cbTipo = new javax.swing.JLabel();
+        cbTipo = new javax.swing.JComboBox<>();
+        lblTipo = new javax.swing.JLabel();
         lblDataValidade = new javax.swing.JLabel();
         txtValidade = new javax.swing.JFormattedTextField();
         txtNome = new javax.swing.JTextField();
         txtCedula = new javax.swing.JTextField();
         lblChaveTitular = new javax.swing.JLabel();
         btnChaveTitular = new javax.swing.JButton();
-        lblChave = new javax.swing.JLabel();
-        jButton1 = new javax.swing.JButton();
+        lblChaveEscolhida = new javax.swing.JLabel();
+        btnEmitir = new javax.swing.JButton();
+        lblEstadoEmitir = new javax.swing.JLabel();
         abaRenovar = new javax.swing.JPanel();
         abaRevogar = new javax.swing.JPanel();
         btnEscolherCred = new javax.swing.JButton();
@@ -242,9 +428,9 @@ public class EmissorUI extends javax.swing.JFrame {
 
         lblNCedula.setText("Nº Cédula");
 
-        jComboBox1.setModel(new javax.swing.DefaultComboBoxModel<>(new String[] { "Item 1", "Item 2", "Item 3", "Item 4" }));
+        cbTipo.setModel(new javax.swing.DefaultComboBoxModel<>(new String[] { "Item 1", "Item 2", "Item 3", "Item 4" }));
 
-        cbTipo.setText("Tipo de Licença");
+        lblTipo.setText("Tipo de Licença");
 
         lblDataValidade.setText("Data de validade");
 
@@ -254,39 +440,46 @@ public class EmissorUI extends javax.swing.JFrame {
 
         btnChaveTitular.setText("Escolher chave...");
 
-        lblChave.setText("jLabel1");
+        lblChaveEscolhida.setText("jLabel1");
 
-        jButton1.setText("Emitir licença");
+        btnEmitir.setText("Emitir licença");
+
+        lblEstadoEmitir.setText("jLabel1");
 
         javax.swing.GroupLayout abaEmitirLayout = new javax.swing.GroupLayout(abaEmitir);
         abaEmitir.setLayout(abaEmitirLayout);
         abaEmitirLayout.setHorizontalGroup(
             abaEmitirLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
             .addGroup(abaEmitirLayout.createSequentialGroup()
-                .addGap(14, 14, 14)
-                .addGroup(abaEmitirLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                    .addComponent(cbTipo, javax.swing.GroupLayout.PREFERRED_SIZE, 95, javax.swing.GroupLayout.PREFERRED_SIZE)
-                    .addComponent(lblNome, javax.swing.GroupLayout.PREFERRED_SIZE, 112, javax.swing.GroupLayout.PREFERRED_SIZE)
-                    .addComponent(lblNCedula, javax.swing.GroupLayout.PREFERRED_SIZE, 64, javax.swing.GroupLayout.PREFERRED_SIZE)
-                    .addComponent(lblDataValidade)
-                    .addComponent(lblChaveTitular))
-                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                .addGroup(abaEmitirLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                    .addComponent(jComboBox1, 0, 162, Short.MAX_VALUE)
-                    .addComponent(txtCedula)
-                    .addComponent(txtNome)
-                    .addComponent(txtValidade))
-                .addGap(118, 118, 118))
-            .addGroup(abaEmitirLayout.createSequentialGroup()
                 .addGap(132, 132, 132)
                 .addComponent(btnChaveTitular)
                 .addGap(18, 18, 18)
-                .addComponent(lblChave)
+                .addComponent(lblChaveEscolhida)
                 .addContainerGap(javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
             .addGroup(javax.swing.GroupLayout.Alignment.TRAILING, abaEmitirLayout.createSequentialGroup()
                 .addContainerGap(javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
-                .addComponent(jButton1, javax.swing.GroupLayout.PREFERRED_SIZE, 155, javax.swing.GroupLayout.PREFERRED_SIZE)
+                .addComponent(btnEmitir, javax.swing.GroupLayout.PREFERRED_SIZE, 155, javax.swing.GroupLayout.PREFERRED_SIZE)
                 .addGap(134, 134, 134))
+            .addGroup(abaEmitirLayout.createSequentialGroup()
+                .addGap(14, 14, 14)
+                .addGroup(abaEmitirLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                    .addGroup(abaEmitirLayout.createSequentialGroup()
+                        .addComponent(lblEstadoEmitir, javax.swing.GroupLayout.PREFERRED_SIZE, 89, javax.swing.GroupLayout.PREFERRED_SIZE)
+                        .addContainerGap(javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
+                    .addGroup(abaEmitirLayout.createSequentialGroup()
+                        .addGroup(abaEmitirLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                            .addComponent(lblTipo, javax.swing.GroupLayout.PREFERRED_SIZE, 95, javax.swing.GroupLayout.PREFERRED_SIZE)
+                            .addComponent(lblNome, javax.swing.GroupLayout.PREFERRED_SIZE, 112, javax.swing.GroupLayout.PREFERRED_SIZE)
+                            .addComponent(lblNCedula, javax.swing.GroupLayout.PREFERRED_SIZE, 64, javax.swing.GroupLayout.PREFERRED_SIZE)
+                            .addComponent(lblDataValidade)
+                            .addComponent(lblChaveTitular))
+                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                        .addGroup(abaEmitirLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                            .addComponent(cbTipo, 0, 162, Short.MAX_VALUE)
+                            .addComponent(txtCedula)
+                            .addComponent(txtNome)
+                            .addComponent(txtValidade))
+                        .addGap(118, 118, 118))))
         );
         abaEmitirLayout.setVerticalGroup(
             abaEmitirLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
@@ -301,8 +494,8 @@ public class EmissorUI extends javax.swing.JFrame {
                     .addComponent(lblNCedula))
                 .addGap(18, 18, 18)
                 .addGroup(abaEmitirLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                    .addComponent(jComboBox1, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-                    .addComponent(cbTipo))
+                    .addComponent(cbTipo, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                    .addComponent(lblTipo))
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
                 .addGroup(abaEmitirLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
                     .addComponent(lblDataValidade)
@@ -311,10 +504,12 @@ public class EmissorUI extends javax.swing.JFrame {
                 .addGroup(abaEmitirLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
                     .addComponent(lblChaveTitular)
                     .addComponent(btnChaveTitular)
-                    .addComponent(lblChave))
+                    .addComponent(lblChaveEscolhida))
                 .addGap(27, 27, 27)
-                .addComponent(jButton1)
-                .addContainerGap(42, Short.MAX_VALUE))
+                .addComponent(btnEmitir)
+                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                .addComponent(lblEstadoEmitir)
+                .addContainerGap(20, Short.MAX_VALUE))
         );
 
         tabAcoesEmissor.addTab("Emitir", abaEmitir);
@@ -449,19 +644,20 @@ public class EmissorUI extends javax.swing.JFrame {
     private javax.swing.JPanel abaRenovar;
     private javax.swing.JPanel abaRevogar;
     private javax.swing.JButton btnChaveTitular;
+    private javax.swing.JButton btnEmitir;
     private javax.swing.JButton btnEscolherCred;
     private javax.swing.JButton btnRevogar;
-    private javax.swing.JLabel cbTipo;
-    private javax.swing.JButton jButton1;
-    private javax.swing.JComboBox<String> jComboBox1;
+    private javax.swing.JComboBox<String> cbTipo;
     private javax.swing.JScrollPane jScrollPane1;
-    private javax.swing.JLabel lblChave;
+    private javax.swing.JLabel lblChaveEscolhida;
     private javax.swing.JLabel lblChaveTitular;
     private javax.swing.JLabel lblDataValidade;
     private javax.swing.JLabel lblEmissor;
     private javax.swing.JLabel lblEstado;
+    private javax.swing.JLabel lblEstadoEmitir;
     private javax.swing.JLabel lblNCedula;
     private javax.swing.JLabel lblNome;
+    private javax.swing.JLabel lblTipo;
     private javax.swing.JTabbedPane tabAcoesEmissor;
     private javax.swing.JTextField txtCedula;
     private javax.swing.JTextArea txtCredencial;
