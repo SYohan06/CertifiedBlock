@@ -56,6 +56,9 @@ public class CriarCenarioTeste {
         // Guardar as chaves da Ordem dos Engenheiros em ficheiro, para o EmissorUI
         SecurityUtils.savePublicKey(engenheiros.getPublic(), "OrdemEngenheiros");
         SecurityUtils.savePrivateKey(engenheiros.getPrivate(), "OrdemEngenheiros", "123qwe");
+        
+        //chave publica de um titular de teste 
+        SecurityUtils.savePublicKey(titular.getPublic(), "TitularTeste");
 
         // 1. O MASTER acredita dois emissores
         cadeia.addData(new AccreditationRecord("Ordem dos Engenheiros", engenheiros.getPublic(),

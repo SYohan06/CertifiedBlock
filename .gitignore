@@ -31,3 +31,6 @@ blockchain.bc.bak
 *.lic
 testes_verificacao/
 OrdemEngenheiros.*
+
+TitularTeste.*
+credenciais_emitidas/
