@@ -6,6 +6,9 @@ package licenseID.ui;
 
 import core.BlockChain;
 import java.awt.Color;
+import java.awt.Cursor;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
@@ -59,6 +62,8 @@ public class EmissorUI extends javax.swing.JFrame {
     private String nomeEmissor;               // nome da entidade, lido da acreditação na cadeia
     private PublicKey chaveTitular;           // chave pública do titular (ficheiro .pub)
     
+    private LocalDate dataValidade;    
+    
     
     /**
      * Creates new form EmissorUI
@@ -85,13 +90,21 @@ public class EmissorUI extends javax.swing.JFrame {
         btnRevogar.addActionListener(e -> revogar());
         setLocationRelativeTo(null);
         
-        // ---- aba Emitir
+        // ---- aba Emitir--------
         cbTipo.setModel(new DefaultComboBoxModel<>());   // os tipos vêm da acreditação
-        SimpleDateFormat sdf = new SimpleDateFormat("dd/MM/yyyy");
-        sdf.setLenient(false);
-        txtValidade.setFormatterFactory(new DefaultFormatterFactory(new DateFormatter(sdf)));
-        txtValidade.setFocusLostBehavior(JFormattedTextField.COMMIT);   // não apagar o que se escreveu
-        txtValidade.setToolTipText("dd/mm/aaaa");
+        FiltroLetras.aplicar(txtNome);                  // o nome só aceita letras e espaços
+        // a validade escolhe-se num calendário (clicar no campo)
+        txtValidade.setFormatterFactory(null);
+        txtValidade.setEditable(false);
+        txtValidade.setBackground(java.awt.Color.WHITE);
+        txtValidade.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        txtValidade.setToolTipText("Clique para escolher a data");
+        txtValidade.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                abrirCalendario();
+            }
+        });
         lblChaveEscolhida.setText("Nenhuma chave escolhida.");
         lblEstadoEmitir.setText(" ");
         btnChaveTitular.setEnabled(false);
@@ -390,8 +403,20 @@ public class EmissorUI extends javax.swing.JFrame {
             }
         }.execute();
     }
+   
     
     /** -------------------------- ABA REVOGAR -----------------------------*/
+    
+    
+    private void abrirCalendario() {
+        if (!btnEmitir.isEnabled()) {
+            return;   // emissor não acreditado ou a minerar
+        }
+        CalendarioPopup.mostrar(txtValidade, LocalDate.now().plusDays(1), dataValidade, d -> {
+            dataValidade = d;
+            txtValidade.setText(FORMATO_VALIDADE.format(d));
+        });
+    }
     
     private void mostrarEstado(String texto, Color cor) {
         lblEstado.setText(texto);
