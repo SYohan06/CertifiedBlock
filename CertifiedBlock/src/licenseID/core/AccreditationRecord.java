@@ -5,6 +5,7 @@ import java.io.Serializable;
 import java.nio.charset.StandardCharsets;
 import java.security.PrivateKey;
 import java.security.PublicKey;
+import java.util.List;
 import utils.Conversion;
 import utils.SecurityUtils;
 
@@ -27,12 +28,14 @@ public class AccreditationRecord implements Serializable {
     private final String pkEmissor;      // chave pública acreditada (Base64)
     private final long timestamp;        // epoch em milissegundos
     private final String assinatura;     // assinatura do MASTER sobre dataToSign()
+    private final String[] tiposLicenca; // tipos de licença que cada entidade pode emitir 
 
     /** Só o MASTER cria acreditações: assina com a chave privada dele. */
-    public AccreditationRecord(String nomeEntidade, PublicKey pkEmissor,
+    public AccreditationRecord(String nomeEntidade, PublicKey pkEmissor, List<String> tiposLicenca,
             PrivateKey chavePrivadaMaster) throws Exception {
         this.nomeEntidade = nomeEntidade;
         this.pkEmissor = Conversion.objectToString(pkEmissor);
+        this.tiposLicenca = tiposLicenca.toArray(new String[0]);
         this.timestamp = System.currentTimeMillis();
         byte[] sign = SecurityUtils.sign(dataToSign().getBytes(StandardCharsets.UTF_8),
                 chavePrivadaMaster);
@@ -40,7 +43,8 @@ public class AccreditationRecord implements Serializable {
     }
 
     private String dataToSign() {
-        return "ACREDITACAO" + SEP + nomeEntidade + SEP + pkEmissor + SEP + timestamp;
+        return "ACREDITACAO" + SEP + nomeEntidade + SEP + pkEmissor + SEP
+                + String.join(";", tiposLicenca) + SEP + timestamp;
     }
 
     /**
@@ -69,11 +73,16 @@ public class AccreditationRecord implements Serializable {
     public String toString() {
         return "ACREDITACAO " + nomeEntidade + " t=" + timestamp;
     }
+    
+    public boolean podeEmitir(String tipoLicenca){
+        return getTiposLicenca().contains(tipoLicenca);
+    }
 
     public String getNomeEntidade() { return nomeEntidade; }
     public String getPkEmissor() { return pkEmissor; }
     public long getTimestamp() { return timestamp; }
     public String getAssinatura() { return assinatura; }
+    public List<String> getTiposLicenca() { return List.of(tiposLicenca); }
 
-    private static final long serialVersionUID = 202611231000L;
+    private static final long serialVersionUID = 202611271000L;
 }
