@@ -69,6 +69,10 @@ public class EmissorUI extends javax.swing.JFrame {
     private static final DateTimeFormatter FORMATO_VALIDADE =
             DateTimeFormatter.ofPattern("dd/MM/uuuu").withResolverStyle(ResolverStyle.STRICT);
     private static final String PASTA_EMITIDAS = "credenciais_emitidas";
+    
+    // ---- aba Renovar
+    private LicenseCredential licencaRenovar;   // a licença escolhida (só se puder ser renovada)
+    private LocalDate novaValidade;             // escolhida no calendário
 
     private String nomeEmissor;               // nome da entidade, lido da acreditação na cadeia
     private PublicKey chaveTitular;           // chave pública do titular (ficheiro .pub)
@@ -129,6 +133,7 @@ public class EmissorUI extends javax.swing.JFrame {
         btnEmitir.addActionListener(e -> emitir());
         
         configurarTabela();
+        configurarRenovar();
 
         setLocationRelativeTo(null);
     }
@@ -138,6 +143,7 @@ public class EmissorUI extends javax.swing.JFrame {
         lblEmissor.setText("A carregar o emissor...");
         btnEscolherCred.setEnabled(false);
         btnRevogar.setEnabled(false);
+        btnEscolherRenovar.setEnabled(false);
         btnChaveTitular.setEnabled(false);
         btnEmitir.setEnabled(false);
         new SwingWorker<AccreditationRecord, Void>() {
@@ -166,6 +172,7 @@ public class EmissorUI extends javax.swing.JFrame {
                                 acred.getTiposLicenca().toArray(new String[0])));
                         btnChaveTitular.setEnabled(true);
                         btnEmitir.setEnabled(true);
+                        btnEscolherRenovar.setEnabled(true);
                         mostrarEstadoEmitir(" ", Color.DARK_GRAY);
                     } else {
                         nomeEmissor = null;
@@ -342,6 +349,238 @@ public class EmissorUI extends javax.swing.JFrame {
         lblEstadoEmitir.setForeground(cor);
     }
     
+    //-----------------------------ABA RENOVAR ------------------------------
+    
+    
+     private void configurarRenovar() {
+        txtDadosRenovar.setEditable(false);
+        txtDadosRenovar.setLineWrap(true);
+        txtDadosRenovar.setWrapStyleWord(true);
+        txtDadosRenovar.setText("Nenhuma credencial escolhida.");
+        lblEstadoRenovar.setText(" ");
+
+        // a nova validade escolhe-se no calendário (clicar no campo)
+        txtNovaValidade.setEditable(false);
+        txtNovaValidade.setBackground(Color.WHITE);
+        txtNovaValidade.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        txtNovaValidade.setToolTipText("Clique para escolher a nova data de validade");
+        txtNovaValidade.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                abrirCalendarioRenovar();
+            }
+        });
+
+        btnEscolherRenovar.setEnabled(false);   // só depois de o emissor entrar
+        btnRenovar.setEnabled(false);           // só com uma licença que se possa renovar
+        btnEscolherRenovar.addActionListener(e -> escolherCredencialRenovar());
+        btnRenovar.addActionListener(e -> renovar());
+    }
+
+    /** Botão "Escolher credencial..." da aba Renovar. */
+    private void escolherCredencialRenovar() {
+        File pasta = new File(PASTA_EMITIDAS).isDirectory() ? new File(PASTA_EMITIDAS) : new File(".");
+        JFileChooser fc = new JFileChooser(pasta);
+        fc.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("Credenciais (*.lic)", "lic"));
+        if (fc.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
+            selecionarRenovar(fc.getSelectedFile());
+        }
+    }
+
+    /**
+     * Lê o .lic e pergunta à blockchain o estado da licença, para saber logo
+     * se pode ser renovada (sem esperar pela mineração para dar erro).
+     */
+    private void selecionarRenovar(File f) {
+        LicenseCredential c;
+        try {
+            c = LicenseCredential.fromBase64(Files.readString(f.toPath()).trim());
+        } catch (Exception ex) {
+            limparRenovar();
+            mostrarEstadoRenovar("O ficheiro " + f.getName() + " não é uma credencial válida.", new Color(190, 0, 0));
+            return;
+        }
+        limparRenovar();
+        txtDadosRenovar.setText("A consultar a blockchain...");
+        btnEscolherRenovar.setEnabled(false);
+
+        new SwingWorker<LicenseStatus, Void>() {
+            @Override
+            protected LicenseStatus doInBackground() throws Exception {
+                PublicKey chaveDoEmissor = Conversion.stringToObject(c.getPkEmissor());
+                if (!Arrays.equals(chaveDoEmissor.getEncoded(), chavePublica.getEncoded())) {
+                    return null;   // foi emitida por outra entidade
+                }
+                return LicenseServices.verificar(c, new BlockChain()).getEstado();
+            }
+
+            @Override
+            protected void done() {
+                btnEscolherRenovar.setEnabled(true);
+                LicenseStatus estado;
+                try {
+                    estado = get();
+                } catch (ExecutionException ex) {
+                    txtDadosRenovar.setText("Nenhuma credencial escolhida.");
+                    mostrarEstadoRenovar("Erro ao consultar a blockchain: " + ex.getCause().getMessage(),
+                            new Color(190, 0, 0));
+                    return;
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+                if (estado == null) {
+                    txtDadosRenovar.setText("Nenhuma credencial escolhida.");
+                    mostrarEstadoRenovar("Esta licença foi emitida por outra entidade: só ela a pode renovar.",
+                            new Color(190, 0, 0));
+                    return;
+                }
+                mostrarDadosRenovar(c, estado);
+                switch (estado) {
+                    case VALIDA, CADUCADA -> {
+                        licencaRenovar = c;
+                        btnRenovar.setEnabled(true);
+                        mostrarEstadoRenovar("Escolha a nova data de validade e carregue em Renovar.",
+                                Color.DARK_GRAY);
+                    }
+                    case REVOGADA -> mostrarEstadoRenovar("Esta licença foi revogada e a revogação é "
+                            + "definitiva. Para repor, emita uma licença nova.", new Color(190, 0, 0));
+                    case SUBSTITUIDA -> mostrarEstadoRenovar("Este ficheiro é uma versão antiga da "
+                            + "licença: escolha a credencial mais recente.", new Color(190, 0, 0));
+                    default -> mostrarEstadoRenovar("Esta licença não pode ser renovada: "
+                            + textoEstado(estado) + ".", new Color(190, 0, 0));
+                }
+            }
+        }.execute();
+    }
+
+    private void mostrarDadosRenovar(LicenseCredential c, LicenseStatus estado) {
+        txtDadosRenovar.setText("Titular:   " + c.getNomeTitular() + "\n"
+                + "Cédula:    " + c.getNumeroCedula() + "\n"
+                + "Tipo:      " + c.getTipoLicenca() + "\n"
+                + "Validade:  " + FORMATO_DATA.format(Instant.ofEpochMilli(c.getDataValidade())) + "\n"
+                + "Estado:    " + textoEstado(estado));
+        txtDadosRenovar.setCaretPosition(0);
+    }
+
+    /**
+     * A nova validade tem de ser depois de hoje e depois da validade atual
+     * (senão a renovação encurtava a licença). Numa caducada, é a partir de amanhã.
+     */
+    private LocalDate minimoRenovacao() {
+        LocalDate amanha = LocalDate.now().plusDays(1);
+        LocalDate diaDepoisDaAtual = Instant.ofEpochMilli(licencaRenovar.getDataValidade())
+                .atZone(ZoneId.systemDefault()).toLocalDate().plusDays(1);
+        return diaDepoisDaAtual.isAfter(amanha) ? diaDepoisDaAtual : amanha;
+    }
+
+    private void abrirCalendarioRenovar() {
+        if (licencaRenovar == null || !btnRenovar.isEnabled()) {
+            return;   // ainda não há licença escolhida, ou está a minerar
+        }
+        CalendarioPopup.mostrar(txtNovaValidade, minimoRenovacao(), novaValidade, d -> {
+            novaValidade = d;
+            txtNovaValidade.setText(FORMATO_VALIDADE.format(d));
+        });
+    }
+
+    /** Botão "Renovar licença". */
+    private void renovar() {
+        if (licencaRenovar == null) {
+            mostrarEstadoRenovar("Escolha primeiro a credencial a renovar.", new Color(190, 0, 0));
+            return;
+        }
+        if (novaValidade == null) {
+            mostrarEstadoRenovar("Escolha a nova data de validade.", new Color(190, 0, 0));
+            return;
+        }
+        if (novaValidade.isBefore(minimoRenovacao())) {   // pode ter mudado o dia com a janela aberta
+            mostrarEstadoRenovar("A nova validade tem de ser depois de hoje e depois da validade atual.",
+                    new Color(190, 0, 0));
+            return;
+        }
+        LicenseCredential antiga = licencaRenovar;
+        long agora = System.currentTimeMillis();
+        long validade = novaValidade.plusDays(1).atStartOfDay(ZoneId.systemDefault())
+                .toInstant().toEpochMilli() - 1;   // válida até ao fim do dia escolhido
+
+        LicenseCredential nova;
+        try {
+            // mesmo idLicenca, titular, cédula, tipo e chave do titular; datas novas
+            nova = new LicenseCredential(antiga.getIdLicenca(), antiga.getNomeTitular(),
+                    antiga.getNumeroCedula(), antiga.getTipoLicenca(), nomeEmissor,
+                    agora, validade, chavePublica,
+                    Conversion.<PublicKey>stringToObject(antiga.getPkTitular()));
+        } catch (Exception ex) {
+            mostrarEstadoRenovar("Não foi possível criar a credencial nova: " + ex.getMessage(),
+                    new Color(190, 0, 0));
+            return;
+        }
+        executarRenovacao(nova);
+    }
+
+    /** Escreve a renovação na blockchain numa thread à parte (minerar demora). */
+    private void executarRenovacao(LicenseCredential nova) {
+        btnRenovar.setEnabled(false);
+        btnEscolherRenovar.setEnabled(false);
+        mostrarEstadoRenovar("A minerar o bloco da renovação...", Color.DARK_GRAY);
+
+        new SwingWorker<LicenseRecord, Void>() {
+            @Override
+            protected LicenseRecord doInBackground() throws Exception {
+                // o renovar assina a credencial nova: só depois dele é que se grava o .lic
+                return LicenseServices.renovar(nova, chavePublica, chavePrivada, new BlockChain());
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    get();
+                    licencaRenovar = nova;
+                    novaValidade = null;
+                    txtNovaValidade.setText("");
+                    mostrarDadosRenovar(nova, LicenseStatus.VALIDA);
+                    try {
+                        // mesmo nome de ficheiro: substitui a versão antiga na pasta
+                        Path ficheiro = guardarCredencial(nova);
+                        mostrarEstadoRenovar("Licença renovada. Credencial nova gravada em " + ficheiro,
+                                new Color(0, 140, 0));
+                    } catch (Exception ex) {
+                        mostrarEstadoRenovar("A licença foi renovada na blockchain, mas não foi possível "
+                                + "gravar o .lic: " + ex.getMessage(), new Color(190, 0, 0));
+                    }
+                } catch (ExecutionException ex) {
+                    Throwable causa = ex.getCause();
+                    if (causa instanceof LicenseServices.OperacaoRecusadaException) {
+                        mostrarEstadoRenovar("Renovação recusada: " + causa.getMessage(), new Color(190, 0, 0));
+                    } else if (causa instanceof LicenseServices.CadeiaInvalidaException) {
+                        mostrarEstadoRenovar("A blockchain está corrompida: " + causa.getMessage(), new Color(190, 0, 0));
+                    } else {
+                        mostrarEstadoRenovar("Erro ao renovar: " + causa.getMessage(), new Color(190, 0, 0));
+                    }
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                } finally {
+                    btnRenovar.setEnabled(licencaRenovar != null);
+                    btnEscolherRenovar.setEnabled(true);
+                }
+            }
+        }.execute();
+    }
+
+    private void limparRenovar() {
+        licencaRenovar = null;
+        novaValidade = null;
+        txtNovaValidade.setText("");
+        txtDadosRenovar.setText("Nenhuma credencial escolhida.");
+        btnRenovar.setEnabled(false);
+        mostrarEstadoRenovar(" ", Color.DARK_GRAY);
+    }
+
+    private void mostrarEstadoRenovar(String texto, Color cor) {
+        lblEstadoRenovar.setText(texto);
+        lblEstadoRenovar.setForeground(cor);
+    }
     
     /** -------------------------- ABA REVOGAR -----------------------------*/
     
@@ -701,6 +940,13 @@ public class EmissorUI extends javax.swing.JFrame {
         btnEmitir = new javax.swing.JButton();
         lblEstadoEmitir = new javax.swing.JLabel();
         abaRenovar = new javax.swing.JPanel();
+        btnEscolherRenovar = new javax.swing.JButton();
+        btnRenovar = new javax.swing.JButton();
+        jScrollPane3 = new javax.swing.JScrollPane();
+        txtDadosRenovar = new javax.swing.JTextArea();
+        lblNovaValidade = new javax.swing.JLabel();
+        txtNovaValidade = new javax.swing.JFormattedTextField();
+        lblEstadoRenovar = new javax.swing.JLabel();
         abaRevogar = new javax.swing.JPanel();
         btnEscolherCred = new javax.swing.JButton();
         btnRevogar = new javax.swing.JButton();
@@ -752,16 +998,6 @@ public class EmissorUI extends javax.swing.JFrame {
         abaEmitirLayout.setHorizontalGroup(
             abaEmitirLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
             .addGroup(abaEmitirLayout.createSequentialGroup()
-                .addGap(132, 132, 132)
-                .addComponent(btnChaveTitular)
-                .addGap(18, 18, 18)
-                .addComponent(lblChaveEscolhida)
-                .addContainerGap(javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
-            .addGroup(javax.swing.GroupLayout.Alignment.TRAILING, abaEmitirLayout.createSequentialGroup()
-                .addContainerGap(javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
-                .addComponent(btnEmitir, javax.swing.GroupLayout.PREFERRED_SIZE, 155, javax.swing.GroupLayout.PREFERRED_SIZE)
-                .addGap(134, 134, 134))
-            .addGroup(abaEmitirLayout.createSequentialGroup()
                 .addGap(14, 14, 14)
                 .addGroup(abaEmitirLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
                     .addGroup(abaEmitirLayout.createSequentialGroup()
@@ -781,6 +1017,15 @@ public class EmissorUI extends javax.swing.JFrame {
                             .addComponent(txtNome)
                             .addComponent(txtValidade))
                         .addGap(118, 118, 118))))
+            .addGroup(abaEmitirLayout.createSequentialGroup()
+                .addGap(132, 132, 132)
+                .addGroup(abaEmitirLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.TRAILING)
+                    .addComponent(btnEmitir, javax.swing.GroupLayout.PREFERRED_SIZE, 155, javax.swing.GroupLayout.PREFERRED_SIZE)
+                    .addGroup(abaEmitirLayout.createSequentialGroup()
+                        .addComponent(btnChaveTitular)
+                        .addGap(18, 18, 18)
+                        .addComponent(lblChaveEscolhida)))
+                .addContainerGap(javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
         );
         abaEmitirLayout.setVerticalGroup(
             abaEmitirLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
@@ -806,24 +1051,70 @@ public class EmissorUI extends javax.swing.JFrame {
                     .addComponent(lblChaveTitular)
                     .addComponent(btnChaveTitular)
                     .addComponent(lblChaveEscolhida))
-                .addGap(27, 27, 27)
+                .addGap(28, 28, 28)
                 .addComponent(btnEmitir)
-                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                .addGap(5, 5, 5)
                 .addComponent(lblEstadoEmitir)
                 .addContainerGap(130, Short.MAX_VALUE))
         );
 
         tabAcoesEmissor.addTab("Emitir", abaEmitir);
 
+        btnEscolherRenovar.setText("Escolher licença");
+
+        btnRenovar.setText("Renovar");
+
+        txtDadosRenovar.setColumns(20);
+        txtDadosRenovar.setRows(5);
+        jScrollPane3.setViewportView(txtDadosRenovar);
+
+        lblNovaValidade.setText("Nova validade");
+
+        lblEstadoRenovar.setText("jLabel1");
+
         javax.swing.GroupLayout abaRenovarLayout = new javax.swing.GroupLayout(abaRenovar);
         abaRenovar.setLayout(abaRenovarLayout);
         abaRenovarLayout.setHorizontalGroup(
             abaRenovarLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-            .addGap(0, 508, Short.MAX_VALUE)
+            .addGroup(abaRenovarLayout.createSequentialGroup()
+                .addGroup(abaRenovarLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                    .addGroup(abaRenovarLayout.createSequentialGroup()
+                        .addGap(60, 60, 60)
+                        .addGroup(abaRenovarLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                            .addGroup(abaRenovarLayout.createSequentialGroup()
+                                .addComponent(jScrollPane3, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                                .addGap(65, 65, 65)
+                                .addGroup(abaRenovarLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                                    .addComponent(lblNovaValidade, javax.swing.GroupLayout.PREFERRED_SIZE, 86, javax.swing.GroupLayout.PREFERRED_SIZE)
+                                    .addComponent(txtNovaValidade, javax.swing.GroupLayout.PREFERRED_SIZE, 130, javax.swing.GroupLayout.PREFERRED_SIZE)))
+                            .addGroup(abaRenovarLayout.createSequentialGroup()
+                                .addComponent(btnEscolherRenovar, javax.swing.GroupLayout.PREFERRED_SIZE, 128, javax.swing.GroupLayout.PREFERRED_SIZE)
+                                .addGap(31, 31, 31)
+                                .addComponent(btnRenovar, javax.swing.GroupLayout.PREFERRED_SIZE, 129, javax.swing.GroupLayout.PREFERRED_SIZE))))
+                    .addGroup(abaRenovarLayout.createSequentialGroup()
+                        .addGap(133, 133, 133)
+                        .addComponent(lblEstadoRenovar, javax.swing.GroupLayout.PREFERRED_SIZE, 193, javax.swing.GroupLayout.PREFERRED_SIZE)))
+                .addContainerGap(35, Short.MAX_VALUE))
         );
         abaRenovarLayout.setVerticalGroup(
             abaRenovarLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-            .addGap(0, 417, Short.MAX_VALUE)
+            .addGroup(javax.swing.GroupLayout.Alignment.TRAILING, abaRenovarLayout.createSequentialGroup()
+                .addGroup(abaRenovarLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                    .addGroup(abaRenovarLayout.createSequentialGroup()
+                        .addGap(36, 36, 36)
+                        .addComponent(jScrollPane3, javax.swing.GroupLayout.PREFERRED_SIZE, 207, javax.swing.GroupLayout.PREFERRED_SIZE))
+                    .addGroup(abaRenovarLayout.createSequentialGroup()
+                        .addGap(55, 55, 55)
+                        .addComponent(lblNovaValidade)
+                        .addGap(18, 18, 18)
+                        .addComponent(txtNovaValidade, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)))
+                .addGap(18, 18, 18)
+                .addGroup(abaRenovarLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
+                    .addComponent(btnEscolherRenovar)
+                    .addComponent(btnRenovar))
+                .addGap(27, 27, 27)
+                .addComponent(lblEstadoRenovar)
+                .addContainerGap(86, Short.MAX_VALUE))
         );
 
         tabAcoesEmissor.addTab("Renovar", abaRenovar);
@@ -1027,11 +1318,14 @@ public class EmissorUI extends javax.swing.JFrame {
     private javax.swing.JButton btnChaveTitular;
     private javax.swing.JButton btnEmitir;
     private javax.swing.JButton btnEscolherCred;
+    private javax.swing.JButton btnEscolherRenovar;
+    private javax.swing.JButton btnRenovar;
     private javax.swing.JButton btnRevogar;
     private javax.swing.JComboBox<String> cbFiltroEstado;
     private javax.swing.JComboBox<String> cbTipo;
     private javax.swing.JScrollPane jScrollPane1;
     private javax.swing.JScrollPane jScrollPane2;
+    private javax.swing.JScrollPane jScrollPane3;
     private javax.swing.JLabel lblChaveEscolhida;
     private javax.swing.JLabel lblChaveTitular;
     private javax.swing.JLabel lblDataValidade;
@@ -1040,15 +1334,19 @@ public class EmissorUI extends javax.swing.JFrame {
     private javax.swing.JLabel lblEstadoCb;
     private javax.swing.JLabel lblEstadoConsultar;
     private javax.swing.JLabel lblEstadoEmitir;
+    private javax.swing.JLabel lblEstadoRenovar;
     private javax.swing.JLabel lblNCedula;
     private javax.swing.JLabel lblNome;
+    private javax.swing.JLabel lblNovaValidade;
     private javax.swing.JLabel lblProcurar;
     private javax.swing.JLabel lblTipo;
     private javax.swing.JTabbedPane tabAcoesEmissor;
     private javax.swing.JTable tblLicencas;
     private javax.swing.JTextField txtCedula;
     private javax.swing.JTextArea txtCredencial;
+    private javax.swing.JTextArea txtDadosRenovar;
     private javax.swing.JTextField txtNome;
+    private javax.swing.JFormattedTextField txtNovaValidade;
     private javax.swing.JTextField txtPesquisa;
     private javax.swing.JFormattedTextField txtValidade;
     // End of variables declaration//GEN-END:variables
