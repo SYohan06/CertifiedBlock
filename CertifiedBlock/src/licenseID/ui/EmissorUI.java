@@ -6,6 +6,7 @@ package licenseID.ui;
 
 import core.BlockChain;
 import java.awt.Color;
+import java.awt.Component;
 import java.awt.Cursor;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -22,18 +23,27 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.format.ResolverStyle;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.ExecutionException;
 import javax.swing.DefaultComboBoxModel;
 import javax.swing.JFileChooser;
 import javax.swing.JFormattedTextField;
 import javax.swing.JOptionPane;
+import javax.swing.JTable;
+import javax.swing.ListSelectionModel;
 import javax.swing.SwingWorker;
+import javax.swing.table.DefaultTableCellRenderer;
+import javax.swing.table.DefaultTableModel;
 import javax.swing.text.DateFormatter;
 import javax.swing.text.DefaultFormatterFactory;
 import licenseID.core.AccreditationRecord;
 import licenseID.core.LicenseCredential;
 import licenseID.core.LicenseRecord;
 import licenseID.core.LicenseServices;
+import licenseID.core.LicenseStatus;
+import utils.Conversion;
 import utils.SecurityUtils;
 
 /**
@@ -71,6 +81,7 @@ public class EmissorUI extends javax.swing.JFrame {
     public EmissorUI() {
         initComponents();
         configurarJanela();
+        configurarTabela();
         entrarComoEmissor(EMISSOR_POR_DEFEITO, PASSWORD_POR_DEFEITO);
     }
     
@@ -423,6 +434,166 @@ public class EmissorUI extends javax.swing.JFrame {
         lblEstado.setForeground(cor);
     }
     
+    // -------------------------- ABA CONSULTAR --------------------------------
+    
+    /** Prepara a tabela: colunas, ordenação e cores do estado. */
+    private void configurarTabela() {
+        tblLicencas.setModel(new DefaultTableModel(
+                new String[]{"Titular", "Cédula", "Tipo", "Data de emissão", "Validade", "Estado"}, 0) {
+            @Override
+            public boolean isCellEditable(int linha, int coluna) {
+                return false;   // só para consulta
+            }
+
+            @Override
+            public Class<?> getColumnClass(int coluna) {
+                // datas como LocalDate para ordenarem bem (e não como texto)
+                return switch (coluna) {
+                    case 3, 4 -> LocalDate.class;
+                    case 5 -> LicenseStatus.class;
+                    default -> String.class;
+                };
+            }
+        });
+        tblLicencas.setAutoCreateRowSorter(true);          // clicar no cabeçalho ordena
+        tblLicencas.getTableHeader().setReorderingAllowed(false);
+        tblLicencas.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        
+        // larguras: estreitas para a cédula e as datas, mais larga para o tipo
+        int[] larguras = {110, 60, 190, 90, 90, 100};
+        for (int i = 0; i < larguras.length; i++) {
+            tblLicencas.getColumnModel().getColumn(i).setPreferredWidth(larguras[i]);
+        }
+
+        // texto completo ao passar o rato (para nomes ou tipos compridos)
+        tblLicencas.setDefaultRenderer(String.class, new DefaultTableCellRenderer() {
+            @Override
+            protected void setValue(Object valor) {
+                super.setValue(valor);
+                setToolTipText(valor == null ? null : valor.toString());
+            }
+        });
+
+        // datas em dd/MM/yyyy
+        tblLicencas.setDefaultRenderer(LocalDate.class, new DefaultTableCellRenderer() {
+            @Override
+            protected void setValue(Object valor) {
+                setText(valor == null ? "" : FORMATO_VALIDADE.format((LocalDate) valor));
+            }
+        });
+        // estado com texto legível e cor
+        tblLicencas.setDefaultRenderer(LicenseStatus.class, new DefaultTableCellRenderer() {
+            @Override
+            public Component getTableCellRendererComponent(JTable t, Object valor, boolean sel,
+                    boolean foco, int linha, int coluna) {
+                super.getTableCellRendererComponent(t, valor, sel, foco, linha, coluna);
+                LicenseStatus e = (LicenseStatus) valor;
+                setText(textoEstado(e));
+                if (!sel) {
+                    setForeground(e == LicenseStatus.VALIDA ? new Color(0, 140, 0)
+                            : e == LicenseStatus.SUBSTITUIDA || e == LicenseStatus.CADUCADA
+                            ? new Color(170, 110, 0) : new Color(190, 0, 0));
+                }
+                return this;
+            }
+        });
+        lblEstadoConsultar.setText(" ");
+
+        // sempre que se abre a aba Consultar, a lista é atualizada
+        tabAcoesEmissor.addChangeListener(e -> {
+            if (tabAcoesEmissor.getSelectedComponent() == abaConsultar) {
+                carregarLicencas();
+            }
+        });
+    }
+
+    private static String textoEstado(LicenseStatus e) {
+        return switch (e) {
+            case VALIDA -> "Válida";
+            case REVOGADA -> "Revogada";
+            case CADUCADA -> "Caducada";
+            case SUBSTITUIDA -> "Substituída (renovada)";
+            case ADULTERADA -> "Adulterada";
+            case DESCONHECIDA -> "Não está na blockchain";
+            case EMISSOR_NAO_ACREDITADO -> "Emissor não acreditado";
+        };
+    }
+    
+    /**
+     * Lê os .lic de credenciais_emitidas/ deste emissor e pergunta à blockchain
+     * o estado de cada um (como faz o Verificador). Os dados pessoais vêm do
+     * ficheiro; o estado vem sempre da cadeia.
+     */
+    private void carregarLicencas() {
+        if (chavePublica == null) {
+            return;   // ainda não entrou nenhum emissor
+        }
+        PublicKey minhaChave = chavePublica;
+        lblEstadoConsultar.setText("A ler as licenças...");
+        lblEstadoConsultar.setForeground(Color.DARK_GRAY);
+
+        new SwingWorker<List<Object[]>, Void>() {
+            @Override
+            protected List<Object[]> doInBackground() throws Exception {
+                List<Object[]> linhas = new ArrayList<>();
+                File[] ficheiros = new File(PASTA_EMITIDAS).listFiles((d, n) -> n.endsWith(".lic"));
+                if (ficheiros == null) {
+                    return linhas;   // a pasta ainda não existe: nada emitido
+                }
+                BlockChain bc = new BlockChain();   // lida uma vez para todas
+                ZoneId zona = ZoneId.systemDefault();
+                for (File f : ficheiros) {
+                    LicenseCredential c;
+                    try {
+                        c = LicenseCredential.fromBase64(Files.readString(f.toPath()).trim());
+                    } catch (Exception ex) {
+                        continue;   // ficheiro estragado: ignora
+                    }
+                    PublicKey chaveDoEmissor = Conversion.stringToObject(c.getPkEmissor());
+                    if (!Arrays.equals(chaveDoEmissor.getEncoded(), minhaChave.getEncoded())) {
+                        continue;   // foi emitida por outra entidade
+                    }
+                    LicenseStatus estado = LicenseServices.verificar(c, bc).getEstado();
+                    linhas.add(new Object[]{
+                        c.getNomeTitular(),
+                        c.getNumeroCedula(),
+                        c.getTipoLicenca(),
+                        Instant.ofEpochMilli(c.getDataEmissao()).atZone(zona).toLocalDate(),
+                        Instant.ofEpochMilli(c.getDataValidade()).atZone(zona).toLocalDate(),
+                        estado});
+                }
+                // as mais recentes primeiro
+                linhas.sort((a, b) -> ((LocalDate) b[3]).compareTo((LocalDate) a[3]));
+                return linhas;
+            }
+
+            @Override
+            protected void done() {
+                DefaultTableModel modelo = (DefaultTableModel) tblLicencas.getModel();
+                modelo.setRowCount(0);
+                try {
+                    List<Object[]> linhas = get();
+                    for (Object[] l : linhas) {
+                        modelo.addRow(l);
+                    }
+                    lblEstadoConsultar.setText(linhas.isEmpty()
+                            ? "Ainda não há licenças emitidas por esta entidade."
+                            : linhas.size() + " licença(s) emitida(s).");
+                    lblEstadoConsultar.setForeground(Color.DARK_GRAY);
+                } catch (ExecutionException ex) {
+                    Throwable causa = ex.getCause();
+                    lblEstadoConsultar.setText(causa instanceof LicenseServices.CadeiaInvalidaException
+                            ? "A blockchain está corrompida: " + causa.getMessage()
+                            : "Erro ao ler as licenças: " + causa.getMessage());
+                    lblEstadoConsultar.setForeground(new Color(190, 0, 0));
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }.execute();
+    }
+    
+    
     
 
     /**
@@ -457,7 +628,10 @@ public class EmissorUI extends javax.swing.JFrame {
         jScrollPane1 = new javax.swing.JScrollPane();
         txtCredencial = new javax.swing.JTextArea();
         abaConsultar = new javax.swing.JPanel();
+        jScrollPane2 = new javax.swing.JScrollPane();
+        tblLicencas = new javax.swing.JTable();
         lblEmissor = new javax.swing.JLabel();
+        lblEstadoConsultar = new javax.swing.JLabel();
 
         setDefaultCloseOperation(javax.swing.WindowConstants.EXIT_ON_CLOSE);
         setTitle("Emissor - Início");
@@ -517,7 +691,7 @@ public class EmissorUI extends javax.swing.JFrame {
                             .addComponent(lblChaveTitular))
                         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                         .addGroup(abaEmitirLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                            .addComponent(cbTipo, 0, 162, Short.MAX_VALUE)
+                            .addComponent(cbTipo, 0, 242, Short.MAX_VALUE)
                             .addComponent(txtCedula)
                             .addComponent(txtNome)
                             .addComponent(txtValidade))
@@ -560,7 +734,7 @@ public class EmissorUI extends javax.swing.JFrame {
         abaRenovar.setLayout(abaRenovarLayout);
         abaRenovarLayout.setHorizontalGroup(
             abaRenovarLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-            .addGap(0, 416, Short.MAX_VALUE)
+            .addGap(0, 496, Short.MAX_VALUE)
         );
         abaRenovarLayout.setVerticalGroup(
             abaRenovarLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
@@ -598,7 +772,7 @@ public class EmissorUI extends javax.swing.JFrame {
                     .addGroup(abaRevogarLayout.createSequentialGroup()
                         .addGap(55, 55, 55)
                         .addComponent(lblEstado, javax.swing.GroupLayout.PREFERRED_SIZE, 123, javax.swing.GroupLayout.PREFERRED_SIZE)))
-                .addContainerGap(98, Short.MAX_VALUE))
+                .addContainerGap(178, Short.MAX_VALUE))
         );
         abaRevogarLayout.setVerticalGroup(
             abaRevogarLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
@@ -616,40 +790,86 @@ public class EmissorUI extends javax.swing.JFrame {
 
         tabAcoesEmissor.addTab("Revogar", abaRevogar);
 
+        tblLicencas.setModel(new javax.swing.table.DefaultTableModel(
+            new Object [][] {
+                {null, null, null, null, null, null},
+                {null, null, null, null, null, null},
+                {null, null, null, null, null, null},
+                {null, null, null, null, null, null}
+            },
+            new String [] {
+                "Titular", "Cédula", "Tipo", "Data de emissão", "Validade", "Estado"
+            }
+        ) {
+            Class[] types = new Class [] {
+                java.lang.String.class, java.lang.Integer.class, java.lang.String.class, java.lang.Object.class, java.lang.Object.class, java.lang.Object.class
+            };
+            boolean[] canEdit = new boolean [] {
+                false, false, false, false, false, false
+            };
+
+            public Class getColumnClass(int columnIndex) {
+                return types [columnIndex];
+            }
+
+            public boolean isCellEditable(int rowIndex, int columnIndex) {
+                return canEdit [columnIndex];
+            }
+        });
+        jScrollPane2.setViewportView(tblLicencas);
+        if (tblLicencas.getColumnModel().getColumnCount() > 0) {
+            tblLicencas.getColumnModel().getColumn(0).setResizable(false);
+            tblLicencas.getColumnModel().getColumn(1).setResizable(false);
+            tblLicencas.getColumnModel().getColumn(2).setResizable(false);
+            tblLicencas.getColumnModel().getColumn(3).setResizable(false);
+            tblLicencas.getColumnModel().getColumn(4).setResizable(false);
+            tblLicencas.getColumnModel().getColumn(5).setResizable(false);
+        }
+
         javax.swing.GroupLayout abaConsultarLayout = new javax.swing.GroupLayout(abaConsultar);
         abaConsultar.setLayout(abaConsultarLayout);
         abaConsultarLayout.setHorizontalGroup(
             abaConsultarLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-            .addGap(0, 416, Short.MAX_VALUE)
+            .addGroup(abaConsultarLayout.createSequentialGroup()
+                .addComponent(jScrollPane2, javax.swing.GroupLayout.PREFERRED_SIZE, 496, javax.swing.GroupLayout.PREFERRED_SIZE)
+                .addGap(0, 0, Short.MAX_VALUE))
         );
         abaConsultarLayout.setVerticalGroup(
             abaConsultarLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-            .addGap(0, 307, Short.MAX_VALUE)
+            .addGroup(javax.swing.GroupLayout.Alignment.TRAILING, abaConsultarLayout.createSequentialGroup()
+                .addContainerGap(7, Short.MAX_VALUE)
+                .addComponent(jScrollPane2, javax.swing.GroupLayout.PREFERRED_SIZE, 294, javax.swing.GroupLayout.PREFERRED_SIZE)
+                .addContainerGap())
         );
 
         tabAcoesEmissor.addTab("Consultar", abaConsultar);
 
         lblEmissor.setText("Nome do emissor aqui");
 
+        lblEstadoConsultar.setText("jLabel1");
+
         javax.swing.GroupLayout layout = new javax.swing.GroupLayout(getContentPane());
         getContentPane().setLayout(layout);
         layout.setHorizontalGroup(
             layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-            .addGroup(layout.createSequentialGroup()
-                .addComponent(tabAcoesEmissor, javax.swing.GroupLayout.PREFERRED_SIZE, 416, javax.swing.GroupLayout.PREFERRED_SIZE)
-                .addGap(0, 0, Short.MAX_VALUE))
+            .addComponent(tabAcoesEmissor, javax.swing.GroupLayout.DEFAULT_SIZE, 496, Short.MAX_VALUE)
             .addGroup(layout.createSequentialGroup()
                 .addContainerGap()
-                .addComponent(lblEmissor, javax.swing.GroupLayout.PREFERRED_SIZE, 282, javax.swing.GroupLayout.PREFERRED_SIZE)
+                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                    .addComponent(lblEstadoConsultar, javax.swing.GroupLayout.PREFERRED_SIZE, 162, javax.swing.GroupLayout.PREFERRED_SIZE)
+                    .addComponent(lblEmissor, javax.swing.GroupLayout.PREFERRED_SIZE, 282, javax.swing.GroupLayout.PREFERRED_SIZE))
                 .addContainerGap(javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
         );
         layout.setVerticalGroup(
             layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
             .addGroup(javax.swing.GroupLayout.Alignment.TRAILING, layout.createSequentialGroup()
-                .addGap(0, 15, Short.MAX_VALUE)
+                .addGap(14, 14, 14)
                 .addComponent(lblEmissor)
-                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
-                .addComponent(tabAcoesEmissor, javax.swing.GroupLayout.PREFERRED_SIZE, 342, javax.swing.GroupLayout.PREFERRED_SIZE))
+                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                .addComponent(tabAcoesEmissor, javax.swing.GroupLayout.PREFERRED_SIZE, 342, javax.swing.GroupLayout.PREFERRED_SIZE)
+                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                .addComponent(lblEstadoConsultar)
+                .addContainerGap(31, Short.MAX_VALUE))
         );
 
         pack();
@@ -691,16 +911,19 @@ public class EmissorUI extends javax.swing.JFrame {
     private javax.swing.JButton btnRevogar;
     private javax.swing.JComboBox<String> cbTipo;
     private javax.swing.JScrollPane jScrollPane1;
+    private javax.swing.JScrollPane jScrollPane2;
     private javax.swing.JLabel lblChaveEscolhida;
     private javax.swing.JLabel lblChaveTitular;
     private javax.swing.JLabel lblDataValidade;
     private javax.swing.JLabel lblEmissor;
     private javax.swing.JLabel lblEstado;
+    private javax.swing.JLabel lblEstadoConsultar;
     private javax.swing.JLabel lblEstadoEmitir;
     private javax.swing.JLabel lblNCedula;
     private javax.swing.JLabel lblNome;
     private javax.swing.JLabel lblTipo;
     private javax.swing.JTabbedPane tabAcoesEmissor;
+    private javax.swing.JTable tblLicencas;
     private javax.swing.JTextField txtCedula;
     private javax.swing.JTextArea txtCredencial;
     private javax.swing.JTextField txtNome;
