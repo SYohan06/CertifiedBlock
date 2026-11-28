@@ -102,31 +102,47 @@ public class EmissorUI extends javax.swing.JFrame {
         setLocationRelativeTo(null);
     }
     
+        /** Carrega as chaves do emissor e vai buscar a acreditação dele à blockchain. */
     private void entrarComoEmissor(String ficheiro, String password) {
         lblEmissor.setText("A carregar o emissor...");
         btnEscolherCred.setEnabled(false);
         btnRevogar.setEnabled(false);
-        new SwingWorker<String, Void>() {
+        btnChaveTitular.setEnabled(false);
+        btnEmitir.setEnabled(false);
+        new SwingWorker<AccreditationRecord, Void>() {
             private PublicKey pub;
             private PrivateKey priv;
 
             @Override
-            protected String doInBackground() throws Exception {
+            protected AccreditationRecord doInBackground() throws Exception {
                 pub = SecurityUtils.loadPublicKey(ficheiro);
                 priv = SecurityUtils.loadPrivateKey(ficheiro, password);
-                AccreditationRecord acred = LicenseServices.getAcreditacao(pub, new BlockChain());
-                return (acred == null) ? null : acred.getNomeEntidade();
+                return LicenseServices.getAcreditacao(pub, new BlockChain());
             }
 
             @Override
             protected void done() {
                 try {
-                    String nome = get();
+                    AccreditationRecord acred = get();
                     chavePublica = pub;
                     chavePrivada = priv;
-                    lblEmissor.setText(nome != null ? nome + " (acreditada)"
-                            : ficheiro + " (não acreditado pelo MASTER)");
                     btnEscolherCred.setEnabled(true);
+                    if (acred != null) {
+                        nomeEmissor = acred.getNomeEntidade();
+                        lblEmissor.setText(nomeEmissor + " (acreditada)");
+                        // só os tipos para que o MASTER acreditou este emissor
+                        cbTipo.setModel(new DefaultComboBoxModel<>(
+                                acred.getTiposLicenca().toArray(new String[0])));
+                        btnChaveTitular.setEnabled(true);
+                        btnEmitir.setEnabled(true);
+                        mostrarEstadoEmitir(" ", Color.DARK_GRAY);
+                    } else {
+                        nomeEmissor = null;
+                        lblEmissor.setText(ficheiro + " (não acreditado pelo MASTER)");
+                        cbTipo.setModel(new DefaultComboBoxModel<>());
+                        mostrarEstadoEmitir("Este emissor não está acreditado: não pode emitir licenças.",
+                                new Color(190, 0, 0));
+                    }
                     mostrarEstado("Pronto.", Color.DARK_GRAY);
                 } catch (ExecutionException ex) {
                     lblEmissor.setText("Nenhum emissor");
@@ -138,6 +154,7 @@ public class EmissorUI extends javax.swing.JFrame {
                         mostrarEstado("Não foi possível entrar como " + ficheiro
                                 + " (password errada ou chave inválida).", Color.RED);
                     }
+                    mostrarEstadoEmitir(lblEstado.getText(), Color.RED);   // também na aba Emitir
                 } catch (InterruptedException ex) {
                     Thread.currentThread().interrupt();
                 }
@@ -598,7 +615,7 @@ public class EmissorUI extends javax.swing.JFrame {
                 .addGap(0, 0, Short.MAX_VALUE))
             .addGroup(layout.createSequentialGroup()
                 .addContainerGap()
-                .addComponent(lblEmissor, javax.swing.GroupLayout.PREFERRED_SIZE, 134, javax.swing.GroupLayout.PREFERRED_SIZE)
+                .addComponent(lblEmissor, javax.swing.GroupLayout.PREFERRED_SIZE, 282, javax.swing.GroupLayout.PREFERRED_SIZE)
                 .addContainerGap(javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
         );
         layout.setVerticalGroup(
