@@ -17,6 +17,26 @@ public class TitularUI extends javax.swing.JFrame {
      */
     public TitularUI() {
         initComponents();
+        setTitle("Carteira do Titular");
+
+        // a caixa da esquerda passa a mostrar a carteira (em vez de "Item 1..5")
+        lstCredencial.setModel(modeloCarteira);
+        lstCredencial.setSelectionMode(javax.swing.ListSelectionModel.SINGLE_SELECTION);
+        lstCredencial.addListSelectionListener(e -> {
+            if (e.getValueIsAdjusting()) {
+                return;                         // ignora o "a meio do clique"
+            }
+            int i = lstCredencial.getSelectedIndex();
+            if (i >= 0) {
+                credencialAtual = carteira.get(i);
+                mostrar(credencialAtual);
+            }
+        });
+        lblNome.setText("Importe uma credencial.");
+        lblCedula.setText(" ");
+        lblTipo.setText(" ");
+        lblValidade.setText(" ");
+        setLocationRelativeTo(null);
     }
 
     /**
@@ -131,6 +151,9 @@ public class TitularUI extends javax.swing.JFrame {
                     .withZone(java.time.ZoneId.systemDefault());
 
     private licenseID.core.LicenseCredential credencialAtual;   // a credencial importada
+    // carteira: as credenciais importadas (a posição i da lista = linha i da caixa)
+    private final java.util.List<licenseID.core.LicenseCredential> carteira = new java.util.ArrayList<>();
+    private final javax.swing.DefaultListModel<String> modeloCarteira = new javax.swing.DefaultListModel<>();
 
     private void importarFicheiro() {
         javax.swing.JFileChooser fc = new javax.swing.JFileChooser(".");
@@ -141,13 +164,38 @@ public class TitularUI extends javax.swing.JFrame {
         }
         try {
             String texto = java.nio.file.Files.readString(fc.getSelectedFile().toPath()).trim();
-            credencialAtual = licenseID.core.LicenseCredential.fromBase64(texto);
-            mostrar(credencialAtual);
+            adicionarACarteira(licenseID.core.LicenseCredential.fromBase64(texto));
         } catch (Exception ex) {
             javax.swing.JOptionPane.showMessageDialog(this,
                     "O ficheiro não é uma credencial válida.",
                     "Erro", javax.swing.JOptionPane.ERROR_MESSAGE);
         }
+    }
+
+    /**
+     * Acrescenta à carteira. Se já houver uma credencial com o mesmo id (foi
+     * renovada), substitui-a em vez de ficar repetida.
+     */
+    private void adicionarACarteira(licenseID.core.LicenseCredential c) {
+        String texto = c.getNomeTitular() + " – " + c.getTipoLicenca();
+        int posicao = -1;
+        for (int i = 0; i < carteira.size(); i++) {
+            if (carteira.get(i).getIdLicenca().equals(c.getIdLicenca())) {
+                posicao = i;
+                break;
+            }
+        }
+        if (posicao >= 0) {
+            carteira.set(posicao, c);           // versão nova por cima da antiga
+            modeloCarteira.set(posicao, texto);
+        } else {
+            carteira.add(c);
+            modeloCarteira.addElement(texto);
+            posicao = carteira.size() - 1;
+        }
+        credencialAtual = c;
+        mostrar(c);
+        lstCredencial.setSelectedIndex(posicao);
     }
 
     private void mostrar(licenseID.core.LicenseCredential c) {
