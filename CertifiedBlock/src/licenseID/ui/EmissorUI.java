@@ -734,7 +734,7 @@ public class EmissorUI extends javax.swing.JFrame {
     }
 
     /**
-     * -------------------------- ABA EMITIR (calendário e estado) -------------------------
+     * * -------------------------- AUXILIARES (calendário do Emitir, estado do Revogar) ----------
      */
     private void abrirCalendario() {
         if (!btnEmitir.isEnabled()) {
