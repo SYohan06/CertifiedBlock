@@ -53,10 +53,13 @@ public class CriarCenarioTeste {
         KeyPair impostor = SecurityUtils.generateKeyPair(2048);   // nunca acreditado
         KeyPair titular = SecurityUtils.generateKeyPair(2048);
 
-        // Guardar as chaves da Ordem dos Engenheiros em ficheiro, para o EmissorUI
+        // Guardar as chaves da Ordem dos Engenheiros e Medicos em ficheiro, para o EmissorUI
         SecurityUtils.savePublicKey(engenheiros.getPublic(), "OrdemEngenheiros");
         SecurityUtils.savePrivateKey(engenheiros.getPrivate(), "OrdemEngenheiros", "123qwe");
-        
+
+        SecurityUtils.savePublicKey(medicos.getPublic(), "OrdemMedicos");
+        SecurityUtils.savePrivateKey(medicos.getPrivate(), "OrdemMedicos", "123qwe");
+
         //chave publica de um titular de teste 
         SecurityUtils.savePublicKey(titular.getPublic(), "TitularTeste");
 
