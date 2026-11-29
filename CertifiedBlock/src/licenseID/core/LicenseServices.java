@@ -17,8 +17,8 @@ import utils.SecurityUtils;
 
 /**
  * Serviço central das licenças: responde às perguntas sobre a cadeia (estado de
- * uma licença, emissores acreditados, cadeia válida) e, mais tarde, escreve
- * nela (emitir, renovar, revogar, acreditar).
+ * uma licença, emissores acreditados, cadeia válida) e escreve nela (emitir,
+ * renovar, revogar, acreditar), sempre depois de confirmar as regras.
  *
  * Feito até agora (leitura): verificar, validarCadeia, isAcreditado,
  * getChaveEmissor. A verificação segue a ordem de docs/REGRAS.md, secção 4: a

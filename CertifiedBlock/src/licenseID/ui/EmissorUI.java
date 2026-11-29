@@ -90,7 +90,7 @@ public class EmissorUI extends javax.swing.JFrame {
     /**
      * Creates new form EmissorUI
      */
-        public EmissorUI() {
+    public EmissorUI() {
         initComponents();
         configurarJanela();
 
@@ -734,7 +734,7 @@ public class EmissorUI extends javax.swing.JFrame {
     }
 
     /**
-     * -------------------------- ABA REVOGAR -----------------------------
+     * -------------------------- ABA EMITIR (calendário e estado) -------------------------
      */
     private void abrirCalendario() {
         if (!btnEmitir.isEnabled()) {
