@@ -1,7 +1,7 @@
 # REGRAS: Certificação de Licenças Profissionais (Blockchain ID)
 
 Documento de regras do serviço. Serve de base ao `LicenseServices` e ao relatório.
-Tudo o que está marcado **(proposta)** ainda precisa de confirmação do grupo.
+
 
 ## 1. Quem pode emitir licenças (acreditação)
 
@@ -18,7 +18,7 @@ Tudo o que está marcado **(proposta)** ainda precisa de confirmação do grupo.
 
 **Consequências no código:**
 - Novo valor `ACREDITACAO` em `RecordType`.
-- O registo de acreditação precisa de transportar a chave pública do emissor acreditado (a definir: campo extra ou classe própria).
+- O registo de acreditação precisa de transportar a chave pública do emissor acreditado (classe própria AccreditationRecord, com a lista de tipos de licença).
 - Na demo criamos 2 ou 3 emissores de exemplo ao arrancar.
 
 ## 2. Estado de uma licença
@@ -112,7 +112,7 @@ Decisões:
 
 "Cadeia inválida" significa que algum bloco foi alterado: o hash recalculado não coincide, falha a prova de trabalho, ou o `previousHash` não bate com o bloco anterior. Nesse caso nenhum resultado é fiável.
 
-**(proposta)** O `LicenseServices` **lança uma exceção** (a cadeia corrompida é uma falha do sistema e não um estado de uma licença); a interface mostra uma mensagem de erro própria.
+ O `LicenseServices` **lança uma exceção** (a cadeia corrompida é uma falha do sistema e não um estado de uma licença); a interface mostra uma mensagem de erro própria.
 Alternativa: acrescentar um estado `CADEIA_INVALIDA` ao enum.
 
 ## 6. Pressupostos

@@ -47,7 +47,7 @@ public class CriarCenarioTeste {
 
         PrivateKey master = SecurityUtils.loadPrivateKey("MASTER", "123qwe");
 
-        // Emissores de teste (chaves só em memória)
+        // Emissores e titulares de teste (as chaves são guardadas em ficheiro para as interfaces)
         KeyPair engenheiros = SecurityUtils.generateKeyPair(2048);
         KeyPair medicos = SecurityUtils.generateKeyPair(2048);
         KeyPair impostor = SecurityUtils.generateKeyPair(2048);   // nunca acreditado
@@ -63,7 +63,7 @@ public class CriarCenarioTeste {
         //chave publica de um titular de teste 
         SecurityUtils.savePublicKey(titular.getPublic(), "TitularTeste");
         SecurityUtils.savePrivateKey(titular.getPrivate(), "TitularTeste", "123qwe");
-        
+
         // segundo titular, com as suas próprias chaves (para a demo: duas carteiras diferentes)
         KeyPair ana = SecurityUtils.generateKeyPair(2048);
         SecurityUtils.savePublicKey(ana.getPublic(), "AnaSilva");

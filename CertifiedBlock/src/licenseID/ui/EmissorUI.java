@@ -734,7 +734,7 @@ public class EmissorUI extends javax.swing.JFrame {
     }
 
     /**
-     * * -------------------------- AUXILIARES (calendário do Emitir, estado do Revogar) ----------
+     * -------------------------- AUXILIARES (calendário do Emitir, estado do Revogar) ----------
      */
     private void abrirCalendario() {
         if (!btnEmitir.isEnabled()) {
@@ -1001,8 +1001,7 @@ public class EmissorUI extends javax.swing.JFrame {
             }
         }.execute();
     }
-
-    // -----------------ABA CONSULTAR---------------------------------
+    
     /**
      * This method is called from within the constructor to initialize the form.
      * WARNING: Do NOT modify this code. The content of this method is always

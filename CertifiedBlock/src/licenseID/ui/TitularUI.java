@@ -296,7 +296,7 @@ public class TitularUI extends javax.swing.JFrame {
      * renovada), substitui-a em vez de ficar repetida.
      */
     private void adicionarACarteira(licenseID.core.LicenseCredential c) {
-        String texto = c.getNomeTitular() + " – " + c.getTipoLicenca();
+        String texto = textoNaLista(c);
         int posicao = -1;
         for (int i = 0; i < carteira.size(); i++) {
             if (carteira.get(i).getIdLicenca().equals(c.getIdLicenca())) {
