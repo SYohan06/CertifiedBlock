@@ -18,16 +18,19 @@ import javax.swing.JFileChooser;
 import javax.swing.SwingWorker;
 import licenseID.core.LicenseCredential;
 import licenseID.core.LicenseServices;
+import licenseID.core.LicenseStatus;
 
 /**
- * Interface gráfica do Verificador. Pode verificar se uma credencial está VÁLIDA, REVOGADA, CADUCADA e outros casos.
+ * Interface gráfica do Verificador. Pode verificar se uma credencial está
+ * VÁLIDA, REVOGADA, CADUCADA e outros casos.
+ *
  * @author yohan
  */
 public class VerificadorUI extends javax.swing.JFrame {
-    
+
     private static final java.util.logging.Logger logger = java.util.logging.Logger.getLogger(VerificadorUI.class.getName());
-    private static final DateTimeFormatter FORMATO_DATA =
-    DateTimeFormatter.ofPattern("dd/MM/yyyy").withZone(ZoneId.systemDefault());
+    private static final DateTimeFormatter FORMATO_DATA
+            = DateTimeFormatter.ofPattern("dd/MM/yyyy").withZone(ZoneId.systemDefault());
 
     /**
      * Creates new form VerificadorUI
@@ -36,9 +39,10 @@ public class VerificadorUI extends javax.swing.JFrame {
         initComponents();
         configurarJanela();
     }
-    
+
     /**
-     * Faz ajustes ao design da janela: aumentar tamanho da letra, ligar cada botão ao seu método...
+     * Faz ajustes ao design da janela: aumentar tamanho da letra, ligar cada
+     * botão ao seu método...
      */
     private void configurarJanela() {
         lblResultado.setFont(new Font("SansSerif", Font.BOLD, 20));
@@ -53,7 +57,6 @@ public class VerificadorUI extends javax.swing.JFrame {
         btnQR.addActionListener(e -> carregarQR());
         setLocationRelativeTo(null);
     }
-  
 
     /**
      * This method is called from within the constructor to initialize the form.
@@ -138,8 +141,10 @@ public class VerificadorUI extends javax.swing.JFrame {
     /**
      * @param args the command line arguments
      */
-    
-    /** Lê a credencial e verifica-a numa thread à parte; a janela nunca bloqueia. */
+    /**
+     * Lê a credencial e verifica-a numa thread à parte; a janela nunca
+     * bloqueia.
+     */
     private void verificar(Callable<LicenseCredential> leitura) {
         btnFicheiro.setEnabled(false);
         btnQR.setEnabled(false);
@@ -163,7 +168,7 @@ public class VerificadorUI extends javax.swing.JFrame {
                 // corre na thread da janela (EDT): aqui já se pode atualizar a interface
                 try {
                     LicenseServices.Resultado r = get();
-                    mostrarCredencial(c);
+                    mostrarCredencial(c, r.getEstado());
                     mostrarResultado(r.getEstado().name(), r.getMotivo());
                 } catch (ExecutionException ex) {
                     Throwable causa = ex.getCause();
@@ -184,10 +189,9 @@ public class VerificadorUI extends javax.swing.JFrame {
         }.execute();
     }
 
-
     /**
-     * Método que carrega uma credencial (.lic) para a leitura dos dados,
-     * ao clicar no botão "Carregar ficheiro"
+     * Método que carrega uma credencial (.lic) para a leitura dos dados, ao
+     * clicar no botão "Carregar ficheiro"
      */
     private void carregarFicheiro() {
         JFileChooser fc = new JFileChooser(".");
@@ -199,10 +203,9 @@ public class VerificadorUI extends javax.swing.JFrame {
         verificar(() -> lerFicheiro(f));
     }
 
-    
     /**
-     * Método que carrega uma credencial em QRCode (.png) para a leitura dos dados,
-     * ao clicar no botão "Carregar imagem QR"
+     * Método que carrega uma credencial em QRCode (.png) para a leitura dos
+     * dados, ao clicar no botão "Carregar imagem QR"
      */
     private void carregarQR() {
         JFileChooser fc = new JFileChooser(".");
@@ -214,7 +217,7 @@ public class VerificadorUI extends javax.swing.JFrame {
         File f = fc.getSelectedFile();
         verificar(() -> QRUtils.lerQR(f));
     }
-    
+
     private static LicenseCredential lerFicheiro(File f) throws Exception {
         String texto;
         try {
@@ -229,29 +232,35 @@ public class VerificadorUI extends javax.swing.JFrame {
         }
     }
 
-    
     /**
-     * Escreve na caixa txtCredencial os dados da licença: titular, nº de cédula, tipo, emissor,
-     * datas de emissão e validade (em dd/MM/yyyy) e o id. Serve para o verificador confirmar 
-     * que a licença é da pessoa que a está a mostrar.
-     * @param c 
+     * Escreve na caixa txtCredencial os dados da licença. O nome do emissor vem
+     * de dentro da credencial; só fica "confirmado" se a verificação provou que
+     * a assinatura é de um emissor acreditado na cadeia.
      */
-    private void mostrarCredencial(LicenseCredential c) {
+    private void mostrarCredencial(LicenseCredential c, LicenseStatus estado) {
+        boolean emissorConfirmado = switch (estado) {
+            case VALIDA, REVOGADA, CADUCADA, SUBSTITUIDA ->
+                true;   // passaram a assinatura
+            default ->
+                false;                                         // EMISSOR_NAO_ACREDITADO, ADULTERADA, DESCONHECIDA
+        };
         txtCredencial.setText(
                 "Titular:     " + c.getNomeTitular() + "\n"
                 + "Nº cédula:   " + c.getNumeroCedula() + "\n"
                 + "Tipo:        " + c.getTipoLicenca() + "\n"
-                + "Emissor:     " + c.getEntidadeEmissora() + "  (ainda não confirmado na cadeia)\n"
+                + "Emissor:     " + c.getEntidadeEmissora()
+                + (emissorConfirmado ? "  (confirmado na cadeia)" : "  (NÃO confirmado)") + "\n"
                 + "Emissão:     " + FORMATO_DATA.format(Instant.ofEpochMilli(c.getDataEmissao())) + "\n"
                 + "Validade:    " + FORMATO_DATA.format(Instant.ofEpochMilli(c.getDataValidade())) + "\n"
                 + "Id licença:  " + c.getIdLicenca());
     }
 
     /**
-     * Mostra o resultado da verificação (VALIDA, CADUCADA, SUBSTITUIDA...)
-     * e escreve o motivo na caixa txtMotivo.
+     * Mostra o resultado da verificação (VALIDA, CADUCADA, SUBSTITUIDA...) e
+     * escreve o motivo na caixa txtMotivo.
+     *
      * @param estado
-     * @param motivo 
+     * @param motivo
      */
     private void mostrarResultado(String estado, String motivo) {
         lblResultado.setText(estado);
@@ -265,12 +274,13 @@ public class VerificadorUI extends javax.swing.JFrame {
         }
         txtMotivo.setText(motivo);
     }
-    
+
     /**
-     * Para quando algo corre mal antes de haver uma credencial (ficheiro ilegível, 
-     * imagem sem QR, conteúdo inválido): escreve ERRO, põe a mensagem e limpa os dados
-     * da credencial.
-     * @param mensagem 
+     * Para quando algo corre mal antes de haver uma credencial (ficheiro
+     * ilegível, imagem sem QR, conteúdo inválido): escreve ERRO, põe a mensagem
+     * e limpa os dados da credencial.
+     *
+     * @param mensagem
      */
     private void mostrarErro(String mensagem) {
         lblResultado.setText("ERRO");
@@ -278,8 +288,7 @@ public class VerificadorUI extends javax.swing.JFrame {
         txtMotivo.setText(mensagem);
         txtCredencial.setText("");
     }
-    
-   
+
     public static void main(String args[]) {
         /* Set the Nimbus look and feel */
         //<editor-fold defaultstate="collapsed" desc=" Look and feel setting code (optional) ">
