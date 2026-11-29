@@ -28,11 +28,16 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 import javax.swing.DefaultComboBoxModel;
+import javax.swing.JComboBox;
 import javax.swing.JFileChooser;
+import javax.swing.JLabel;
 import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JPasswordField;
 import javax.swing.JTable;
 import javax.swing.ListSelectionModel;
 import javax.swing.RowFilter;
+import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
@@ -52,47 +57,46 @@ import utils.SecurityUtils;
  * @author yohan
  */
 public class EmissorUI extends javax.swing.JFrame {
-    
+
     private static final java.util.logging.Logger logger = java.util.logging.Logger.getLogger(EmissorUI.class.getName());
     private static final String EMISSOR_POR_DEFEITO = "OrdemEngenheiros";
     private static final String PASSWORD_POR_DEFEITO = "123qwe";
+    private static final String[] EMISSORES = {"OrdemEngenheiros", "OrdemMedicos"};
 
-    private static final DateTimeFormatter FORMATO_DATA =
-            DateTimeFormatter.ofPattern("dd/MM/yyyy").withZone(ZoneId.systemDefault());
-    
+    private static final DateTimeFormatter FORMATO_DATA
+            = DateTimeFormatter.ofPattern("dd/MM/yyyy").withZone(ZoneId.systemDefault());
+
     private PublicKey chavePublica;           // do emissor que está a usar a janela
     private PrivateKey chavePrivada;
     private LicenseCredential licencaEscolhida;
-    
-    
+
     // ---- aba Emitir
-    private static final DateTimeFormatter FORMATO_VALIDADE =
-            DateTimeFormatter.ofPattern("dd/MM/uuuu").withResolverStyle(ResolverStyle.STRICT);
+    private static final DateTimeFormatter FORMATO_VALIDADE
+            = DateTimeFormatter.ofPattern("dd/MM/uuuu").withResolverStyle(ResolverStyle.STRICT);
     private static final String PASTA_EMITIDAS = "credenciais_emitidas";
-    
+
     // ---- aba Renovar
     private LicenseCredential licencaRenovar;   // a licença escolhida (só se puder ser renovada)
     private LocalDate novaValidade;             // escolhida no calendário
 
     private String nomeEmissor;               // nome da entidade, lido da acreditação na cadeia
     private PublicKey chaveTitular;           // chave pública do titular (ficheiro .pub)
-    
-    private LocalDate dataValidade;    
-    
+
+    private LocalDate dataValidade;
+
     // ---- aba Consultar
     private TableRowSorter<DefaultTableModel> ordenador;   // ordena e filtra a tabela
-    
-    
+
     /**
      * Creates new form EmissorUI
      */
     public EmissorUI() {
         initComponents();
         configurarJanela();
-        
-        entrarComoEmissor(EMISSOR_POR_DEFEITO, PASSWORD_POR_DEFEITO);
+
+        SwingUtilities.invokeLater(this::pedirLogin);
     }
-    
+
     private void configurarJanela() {
         txtCredencial.setEditable(false);
         txtCredencial.setLineWrap(true);
@@ -108,11 +112,11 @@ public class EmissorUI extends javax.swing.JFrame {
         btnEscolherCred.addActionListener(e -> escolherLicenca());
         btnRevogar.addActionListener(e -> revogar());
         setLocationRelativeTo(null);
-        
+
         // ---- aba Emitir--------
         cbTipo.setModel(new DefaultComboBoxModel<>());   // os tipos vêm da acreditação
         FiltroLetras.aplicar(txtNome);                  // o nome só aceita letras e espaços
-        FiltroDigitos.aplicar(txtCedula, 6);  
+        FiltroDigitos.aplicar(txtCedula, 6);
         // a validade escolhe-se num calendário (clicar no campo)
         txtValidade.setFormatterFactory(null);
         txtValidade.setEditable(false);
@@ -131,14 +135,41 @@ public class EmissorUI extends javax.swing.JFrame {
         btnEmitir.setEnabled(false);
         btnChaveTitular.addActionListener(e -> escolherChaveTitular());
         btnEmitir.addActionListener(e -> emitir());
-        
+
         configurarTabela();
         configurarRenovar();
 
         setLocationRelativeTo(null);
     }
-    
-        /** Carrega as chaves do emissor e vai buscar a acreditação dele à blockchain. */
+
+    /**
+     * Pede o emissor e a password. Se cancelar, fecha a janela.
+     */
+    private void pedirLogin() {
+        JComboBox<String> cbEmissor = new JComboBox<>(EMISSORES);
+        JPasswordField txtPassword = new JPasswordField();
+
+        JPanel painel = new JPanel(new java.awt.GridLayout(0, 1, 5, 5));
+        painel.add(new JLabel("Emissor:"));
+        painel.add(cbEmissor);
+        painel.add(new JLabel("Password:"));
+        painel.add(txtPassword);
+
+        int resposta = JOptionPane.showConfirmDialog(null, painel, "Entrar como emissor",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        if (resposta != JOptionPane.OK_OPTION) {
+            dispose();          // cancelou: fecha o Emissor
+            return;
+        }
+        String ficheiro = (String) cbEmissor.getSelectedItem();
+        String password = new String(txtPassword.getPassword());
+        entrarComoEmissor(ficheiro, password);
+    }
+
+    /**
+     * Carrega as chaves do emissor e vai buscar a acreditação dele à
+     * blockchain.
+     */
     private void entrarComoEmissor(String ficheiro, String password) {
         lblEmissor.setText("A carregar o emissor...");
         btnEscolherCred.setEnabled(false);
@@ -182,6 +213,7 @@ public class EmissorUI extends javax.swing.JFrame {
                                 new Color(190, 0, 0));
                     }
                     mostrarEstado("Pronto.", Color.DARK_GRAY);
+                    setVisible(true);       // login feito: só agora a janela aparece
                 } catch (ExecutionException ex) {
                     lblEmissor.setText("Nenhum emissor");
                     Throwable causa = ex.getCause();
@@ -192,17 +224,22 @@ public class EmissorUI extends javax.swing.JFrame {
                         mostrarEstado("Não foi possível entrar como " + ficheiro
                                 + " (password errada ou chave inválida).", Color.RED);
                     }
-                    mostrarEstadoEmitir(lblEstado.getText(), Color.RED);   // também na aba Emitir
+                    JOptionPane.showMessageDialog(null, lblEstado.getText(),
+                            "Login falhou", JOptionPane.ERROR_MESSAGE);
+                    pedirLogin();                                          // volta a pedir
                 } catch (InterruptedException ex) {
                     Thread.currentThread().interrupt();
                 }
             }
         }.execute();
     }
-    
-    /** -------------------------- ABA EMITIR -----------------------------*/
-    
-      /** Botão "Escolher chave...": a chave pública do titular (ficheiro .pub). */
+
+    /**
+     * -------------------------- ABA EMITIR -----------------------------
+     */
+    /**
+     * Botão "Escolher chave...": a chave pública do titular (ficheiro .pub).
+     */
     private void escolherChaveTitular() {
         JFileChooser fc = new JFileChooser(new File("."));
         fc.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("Chaves públicas (*.pub)", "pub"));
@@ -224,7 +261,9 @@ public class EmissorUI extends javax.swing.JFrame {
         }
     }
 
-    /** Botão "Emitir licença": valida o formulário e cria a credencial. */
+    /**
+     * Botão "Emitir licença": valida o formulário e cria a credencial.
+     */
     private void emitir() {
         String nome = txtNome.getText().trim();
         String cedula = txtCedula.getText().trim();
@@ -280,7 +319,9 @@ public class EmissorUI extends javax.swing.JFrame {
         executarEmissao(c);
     }
 
-    /** Escreve a emissão na blockchain numa thread à parte (minerar demora). */
+    /**
+     * Escreve a emissão na blockchain numa thread à parte (minerar demora).
+     */
     private void executarEmissao(LicenseCredential c) {
         btnEmitir.setEnabled(false);
         btnChaveTitular.setEnabled(false);
@@ -325,7 +366,10 @@ public class EmissorUI extends javax.swing.JFrame {
         }.execute();
     }
 
-    /** Grava a credencial (já assinada) em credenciais_emitidas/Nome_xxxxxxxx.lic */
+    /**
+     * Grava a credencial (já assinada) em
+     * credenciais_emitidas/Nome_xxxxxxxx.lic
+     */
     private Path guardarCredencial(LicenseCredential c) throws Exception {
         Path pasta = Path.of(PASTA_EMITIDAS);
         Files.createDirectories(pasta);
@@ -348,11 +392,9 @@ public class EmissorUI extends javax.swing.JFrame {
         lblEstadoEmitir.setText(texto);
         lblEstadoEmitir.setForeground(cor);
     }
-    
+
     //-----------------------------ABA RENOVAR ------------------------------
-    
-    
-     private void configurarRenovar() {
+    private void configurarRenovar() {
         txtDadosRenovar.setEditable(false);
         txtDadosRenovar.setLineWrap(true);
         txtDadosRenovar.setWrapStyleWord(true);
@@ -377,7 +419,9 @@ public class EmissorUI extends javax.swing.JFrame {
         btnRenovar.addActionListener(e -> renovar());
     }
 
-    /** Botão "Escolher credencial..." da aba Renovar. */
+    /**
+     * Botão "Escolher credencial..." da aba Renovar.
+     */
     private void escolherCredencialRenovar() {
         File pasta = new File(PASTA_EMITIDAS).isDirectory() ? new File(PASTA_EMITIDAS) : new File(".");
         JFileChooser fc = new JFileChooser(pasta);
@@ -388,8 +432,8 @@ public class EmissorUI extends javax.swing.JFrame {
     }
 
     /**
-     * Lê o .lic e pergunta à blockchain o estado da licença, para saber logo
-     * se pode ser renovada (sem esperar pela mineração para dar erro).
+     * Lê o .lic e pergunta à blockchain o estado da licença, para saber logo se
+     * pode ser renovada (sem esperar pela mineração para dar erro).
      */
     private void selecionarRenovar(File f) {
         LicenseCredential c;
@@ -443,12 +487,15 @@ public class EmissorUI extends javax.swing.JFrame {
                         mostrarEstadoRenovar("Escolha a nova data de validade e carregue em Renovar.",
                                 Color.DARK_GRAY);
                     }
-                    case REVOGADA -> mostrarEstadoRenovar("Esta licença foi revogada e a revogação é "
-                            + "definitiva. Para repor, emita uma licença nova.", new Color(190, 0, 0));
-                    case SUBSTITUIDA -> mostrarEstadoRenovar("Este ficheiro é uma versão antiga da "
-                            + "licença: escolha a credencial mais recente.", new Color(190, 0, 0));
-                    default -> mostrarEstadoRenovar("Esta licença não pode ser renovada: "
-                            + textoEstado(estado) + ".", new Color(190, 0, 0));
+                    case REVOGADA ->
+                        mostrarEstadoRenovar("Esta licença foi revogada e a revogação é "
+                                + "definitiva. Para repor, emita uma licença nova.", new Color(190, 0, 0));
+                    case SUBSTITUIDA ->
+                        mostrarEstadoRenovar("Este ficheiro é uma versão antiga da "
+                                + "licença: escolha a credencial mais recente.", new Color(190, 0, 0));
+                    default ->
+                        mostrarEstadoRenovar("Esta licença não pode ser renovada: "
+                                + textoEstado(estado) + ".", new Color(190, 0, 0));
                 }
             }
         }.execute();
@@ -465,7 +512,8 @@ public class EmissorUI extends javax.swing.JFrame {
 
     /**
      * A nova validade tem de ser depois de hoje e depois da validade atual
-     * (senão a renovação encurtava a licença). Numa caducada, é a partir de amanhã.
+     * (senão a renovação encurtava a licença). Numa caducada, é a partir de
+     * amanhã.
      */
     private LocalDate minimoRenovacao() {
         LocalDate amanha = LocalDate.now().plusDays(1);
@@ -484,7 +532,9 @@ public class EmissorUI extends javax.swing.JFrame {
         });
     }
 
-    /** Botão "Renovar licença". */
+    /**
+     * Botão "Renovar licença".
+     */
     private void renovar() {
         if (licencaRenovar == null) {
             mostrarEstadoRenovar("Escolha primeiro a credencial a renovar.", new Color(190, 0, 0));
@@ -519,7 +569,9 @@ public class EmissorUI extends javax.swing.JFrame {
         executarRenovacao(nova);
     }
 
-    /** Escreve a renovação na blockchain numa thread à parte (minerar demora). */
+    /**
+     * Escreve a renovação na blockchain numa thread à parte (minerar demora).
+     */
     private void executarRenovacao(LicenseCredential nova) {
         btnRenovar.setEnabled(false);
         btnEscolherRenovar.setEnabled(false);
@@ -581,11 +633,13 @@ public class EmissorUI extends javax.swing.JFrame {
         lblEstadoRenovar.setText(texto);
         lblEstadoRenovar.setForeground(cor);
     }
-    
-    /** -------------------------- ABA REVOGAR -----------------------------*/
-    
-    
-    /** Botão "Escolher credencial": abre um .lic e mostra de quem é. */
+
+    /**
+     * -------------------------- ABA REVOGAR -----------------------------
+     */
+    /**
+     * Botão "Escolher credencial": abre um .lic e mostra de quem é.
+     */
     private void escolherLicenca() {
         JFileChooser fc = new JFileChooser(new File("testes_verificacao").isDirectory()
                 ? new File("testes_verificacao") : new File("."));
@@ -594,7 +648,7 @@ public class EmissorUI extends javax.swing.JFrame {
             selecionarLicenca(fc.getSelectedFile());
         }
     }
-    
+
     private void selecionarLicenca(File f) {
         try {
             licencaEscolhida = LicenseCredential.fromBase64(Files.readString(f.toPath()).trim());
@@ -614,7 +668,7 @@ public class EmissorUI extends javax.swing.JFrame {
         btnRevogar.setEnabled(true);
         mostrarEstado("Credencial escolhida: " + f.getName(), Color.DARK_GRAY);
     }
-    
+
     private void revogar() {
         if (licencaEscolhida == null) {
             return;
@@ -627,9 +681,11 @@ public class EmissorUI extends javax.swing.JFrame {
         if (resposta == JOptionPane.YES_OPTION) {
             executarRevogacao();
         }
-    } 
-    
-    /** Escreve a revogação na blockchain numa thread à parte (minerar demora). */
+    }
+
+    /**
+     * Escreve a revogação na blockchain numa thread à parte (minerar demora).
+     */
     private void executarRevogacao() {
         String id = licencaEscolhida.getIdLicenca();
         btnRevogar.setEnabled(false);
@@ -665,11 +721,10 @@ public class EmissorUI extends javax.swing.JFrame {
             }
         }.execute();
     }
-   
-    
-    /** -------------------------- ABA REVOGAR -----------------------------*/
-    
-    
+
+    /**
+     * -------------------------- ABA REVOGAR -----------------------------
+     */
     private void abrirCalendario() {
         if (!btnEmitir.isEnabled()) {
             return;   // emissor não acreditado ou a minerar
@@ -679,16 +734,17 @@ public class EmissorUI extends javax.swing.JFrame {
             txtValidade.setText(FORMATO_VALIDADE.format(d));
         });
     }
-    
+
     private void mostrarEstado(String texto, Color cor) {
         lblEstado.setText(texto);
         lblEstado.setForeground(cor);
     }
-    
+
     // -------------------------- ABA CONSULTAR --------------------------------
-    
-    /** Prepara a tabela: colunas, ordenação e cores do estado. */
-        private void configurarTabela() {
+    /**
+     * Prepara a tabela: colunas, ordenação e cores do estado.
+     */
+    private void configurarTabela() {
         tblLicencas.setModel(new DefaultTableModel(
                 new String[]{"Titular", "Cédula", "Tipo", "Emitida em", "Validade", "Estado"}, 0) {
             @Override
@@ -700,9 +756,12 @@ public class EmissorUI extends javax.swing.JFrame {
             public Class<?> getColumnClass(int coluna) {
                 // datas como LocalDate para ordenarem bem (e não como texto)
                 return switch (coluna) {
-                    case 3, 4 -> LocalDate.class;
-                    case 5 -> LicenseStatus.class;
-                    default -> String.class;
+                    case 3, 4 ->
+                        LocalDate.class;
+                    case 5 ->
+                        LicenseStatus.class;
+                    default ->
+                        String.class;
                 };
             }
         });
@@ -743,7 +802,7 @@ public class EmissorUI extends javax.swing.JFrame {
                 if (!sel) {
                     setForeground(e == LicenseStatus.VALIDA ? new Color(0, 140, 0)
                             : e == LicenseStatus.SUBSTITUIDA || e == LicenseStatus.CADUCADA
-                            ? new Color(170, 110, 0) : new Color(190, 0, 0));
+                                    ? new Color(170, 110, 0) : new Color(190, 0, 0));
                 }
                 return this;
             }
@@ -753,9 +812,20 @@ public class EmissorUI extends javax.swing.JFrame {
         // pesquisa (filtra enquanto se escreve), filtro por estado e botão Atualizar
         txtPesquisa.setToolTipText("Nome ou nº de cédula");
         txtPesquisa.getDocument().addDocumentListener(new DocumentListener() {
-            @Override public void insertUpdate(DocumentEvent e) { aplicarFiltro(); }
-            @Override public void removeUpdate(DocumentEvent e) { aplicarFiltro(); }
-            @Override public void changedUpdate(DocumentEvent e) { aplicarFiltro(); }
+            @Override
+            public void insertUpdate(DocumentEvent e) {
+                aplicarFiltro();
+            }
+
+            @Override
+            public void removeUpdate(DocumentEvent e) {
+                aplicarFiltro();
+            }
+
+            @Override
+            public void changedUpdate(DocumentEvent e) {
+                aplicarFiltro();
+            }
         });
         cbFiltroEstado.setModel(new DefaultComboBoxModel<>(FILTROS_ESTADO));
         cbFiltroEstado.addActionListener(e -> aplicarFiltro());
@@ -771,26 +841,35 @@ public class EmissorUI extends javax.swing.JFrame {
 
     private static String textoEstado(LicenseStatus e) {
         return switch (e) {
-            case VALIDA -> "Válida";
-            case REVOGADA -> "Revogada";
-            case CADUCADA -> "Caducada";
-            case SUBSTITUIDA -> "Substituída (renovada)";
-            case ADULTERADA -> "Adulterada";
-            case DESCONHECIDA -> "Não está na blockchain";
-            case EMISSOR_NAO_ACREDITADO -> "Emissor não acreditado";
+            case VALIDA ->
+                "Válida";
+            case REVOGADA ->
+                "Revogada";
+            case CADUCADA ->
+                "Caducada";
+            case SUBSTITUIDA ->
+                "Substituída (renovada)";
+            case ADULTERADA ->
+                "Adulterada";
+            case DESCONHECIDA ->
+                "Não está na blockchain";
+            case EMISSOR_NAO_ACREDITADO ->
+                "Emissor não acreditado";
         };
     }
-    
-        /** Opções da combo; a posição de cada uma corresponde a ESTADOS_FILTRO. */
-    private static final String[] FILTROS_ESTADO =
-            {"Todos", "Válidas", "Revogadas", "Caducadas", "Substituídas"};
-    private static final LicenseStatus[] ESTADOS_FILTRO =
-            {null, LicenseStatus.VALIDA, LicenseStatus.REVOGADA, LicenseStatus.CADUCADA, LicenseStatus.SUBSTITUIDA};
-    
-    
-      /**
+
+    /**
+     * Opções da combo; a posição de cada uma corresponde a ESTADOS_FILTRO.
+     */
+    private static final String[] FILTROS_ESTADO
+            = {"Todos", "Válidas", "Revogadas", "Caducadas", "Substituídas"};
+    private static final LicenseStatus[] ESTADOS_FILTRO
+            = {null, LicenseStatus.VALIDA, LicenseStatus.REVOGADA, LicenseStatus.CADUCADA, LicenseStatus.SUBSTITUIDA};
+
+    /**
      * Mostra só as linhas que batem com a pesquisa (nome ou cédula) e com o
-     * estado escolhido. Não volta a ler a blockchain: filtra o que já está na tabela.
+     * estado escolhido. Não volta a ler a blockchain: filtra o que já está na
+     * tabela.
      */
     private void aplicarFiltro() {
         String pesquisa = semAcentos(txtPesquisa.getText().trim());
@@ -814,8 +893,10 @@ public class EmissorUI extends javax.swing.JFrame {
         }
         mostrarContagem();
     }
-    
-        /** "11 licença(s) emitida(s)." ou, com filtro, "2 de 11 licença(s)." */
+
+    /**
+     * "11 licença(s) emitida(s)." ou, com filtro, "2 de 11 licença(s)."
+     */
     private void mostrarContagem() {
         int total = tblLicencas.getModel().getRowCount();
         int visiveis = tblLicencas.getRowCount();
@@ -829,13 +910,14 @@ public class EmissorUI extends javax.swing.JFrame {
         lblEstadoConsultar.setForeground(Color.DARK_GRAY);
     }
 
-    /** "Sílva" -> "silva": a pesquisa ignora acentos e maiúsculas. */
+    /**
+     * "Sílva" -> "silva": a pesquisa ignora acentos e maiúsculas.
+     */
     private static String semAcentos(String texto) {
         return Normalizer.normalize(texto, Normalizer.Form.NFD)
                 .replaceAll("\\p{M}", "").toLowerCase();
     }
-    
-    
+
     /**
      * Lê os .lic de credenciais_emitidas/ deste emissor e pergunta à blockchain
      * o estado de cada um (como faz o Verificador). Os dados pessoais vêm do
@@ -909,12 +991,8 @@ public class EmissorUI extends javax.swing.JFrame {
             }
         }.execute();
     }
-    
-    // -----------------ABA CONSULTAR---------------------------------
-    
-    
-    
 
+    // -----------------ABA CONSULTAR---------------------------------
     /**
      * This method is called from within the constructor to initialize the form.
      * WARNING: Do NOT modify this code. The content of this method is always
@@ -1306,7 +1384,7 @@ public class EmissorUI extends javax.swing.JFrame {
         //</editor-fold>
 
         /* Create and display the form */
-        java.awt.EventQueue.invokeLater(() -> new EmissorUI().setVisible(true));
+        java.awt.EventQueue.invokeLater(() -> new EmissorUI());   // só aparece depois do login
     }
 
     // Variables declaration - do not modify//GEN-BEGIN:variables
