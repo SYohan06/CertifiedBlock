@@ -62,6 +62,12 @@ public class CriarCenarioTeste {
 
         //chave publica de um titular de teste 
         SecurityUtils.savePublicKey(titular.getPublic(), "TitularTeste");
+        SecurityUtils.savePrivateKey(titular.getPrivate(), "TitularTeste", "123qwe");
+        
+        // segundo titular, com as suas próprias chaves (para a demo: duas carteiras diferentes)
+        KeyPair ana = SecurityUtils.generateKeyPair(2048);
+        SecurityUtils.savePublicKey(ana.getPublic(), "AnaSilva");
+        SecurityUtils.savePrivateKey(ana.getPrivate(), "AnaSilva", "123qwe");
 
         // 1. O MASTER acredita dois emissores
         cadeia.addData(new AccreditationRecord("Ordem dos Engenheiros", engenheiros.getPublic(),

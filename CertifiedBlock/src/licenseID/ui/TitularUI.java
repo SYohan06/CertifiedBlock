@@ -37,6 +37,18 @@ public class TitularUI extends javax.swing.JFrame {
         lblTipo.setText(" ");
         lblValidade.setText(" ");
         setLocationRelativeTo(null);
+
+        // sempre que a janela volta a ficar ativa (ex: depois de revogar no Emissor),
+        // os estados das credenciais são lidos de novo da blockchain
+        addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override
+            public void windowActivated(java.awt.event.WindowEvent e) {
+                atualizarEstados();
+            }
+        });
+
+        // pede o login antes de mostrar a carteira
+        javax.swing.SwingUtilities.invokeLater(this::pedirLogin);
     }
 
     /**
@@ -155,6 +167,74 @@ public class TitularUI extends javax.swing.JFrame {
     private final java.util.List<licenseID.core.LicenseCredential> carteira = new java.util.ArrayList<>();
     private final javax.swing.DefaultListModel<String> modeloCarteira = new javax.swing.DefaultListModel<>();
 
+    // ------------------------------- LOGIN ---------------------------------
+    // titulares que podem entrar (ficheiros .pub/.priv criados pelo CriarCenarioTeste)
+    private static final String[] TITULARES = {"TitularTeste", "AnaSilva"};
+
+    private java.security.PublicKey chaveTitular;   // de quem fez login
+    private java.nio.file.Path pastaCarteira;       // carteira/<titular>/: onde ficam guardadas as credenciais
+
+    /**
+     * Pede o titular e a password. Só entra se conseguir abrir a chave privada
+     * com a password E ela fizer par com a chave pública. Se cancelar, fecha.
+     */
+    private void pedirLogin() {
+        javax.swing.JComboBox<String> cbTitular = new javax.swing.JComboBox<>(TITULARES);
+        javax.swing.JPasswordField txtPassword = new javax.swing.JPasswordField();
+        javax.swing.JPanel painel = new javax.swing.JPanel(new java.awt.GridLayout(0, 1, 5, 5));
+        painel.add(new javax.swing.JLabel("Titular:"));
+        painel.add(cbTitular);
+        painel.add(new javax.swing.JLabel("Password:"));
+        painel.add(txtPassword);
+
+        int resposta = javax.swing.JOptionPane.showConfirmDialog(null, painel, "Entrar na carteira",
+                javax.swing.JOptionPane.OK_CANCEL_OPTION, javax.swing.JOptionPane.PLAIN_MESSAGE);
+        if (resposta != javax.swing.JOptionPane.OK_OPTION) {
+            dispose();      // cancelou: fecha
+            return;
+        }
+        String ficheiro = (String) cbTitular.getSelectedItem();
+        String password = new String(txtPassword.getPassword());
+        try {
+            java.security.PublicKey pub = utils.SecurityUtils.loadPublicKey(ficheiro);
+            java.security.PrivateKey priv = utils.SecurityUtils.loadPrivateKey(ficheiro, password);
+            // prova de que as duas chaves são do mesmo par: assina com a privada, confirma com a pública
+            byte[] teste = "login".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            byte[] assinatura = utils.SecurityUtils.sign(teste, priv);
+            if (!utils.SecurityUtils.verifySign(teste, assinatura, pub)) {
+                throw new Exception("As chaves não fazem par.");
+            }
+            chaveTitular = pub;
+            pastaCarteira = java.nio.file.Path.of("carteira", ficheiro);
+            carregarCarteira();
+            setTitle("Carteira de " + ficheiro);
+            setVisible(true);   // login feito: só agora a janela aparece
+        } catch (java.nio.file.NoSuchFileException ex) {
+            javax.swing.JOptionPane.showMessageDialog(null, "Não existem as chaves " + ficheiro
+                    + ".pub/.priv. Corra primeiro o CriarCenarioTeste.",
+                    "Login falhou", javax.swing.JOptionPane.ERROR_MESSAGE);
+            pedirLogin();
+        } catch (Exception ex) {
+            javax.swing.JOptionPane.showMessageDialog(null, "Password errada ou chave inválida.",
+                    "Login falhou", javax.swing.JOptionPane.ERROR_MESSAGE);
+            pedirLogin();
+        }
+    }
+
+    /**
+     * A credencial foi emitida para quem fez login? (compara a chave do
+     * titular)
+     */
+    private boolean eMinha(licenseID.core.LicenseCredential c) {
+        try {
+            java.security.PublicKey daCredencial = utils.Conversion.stringToObject(c.getPkTitular());
+            return java.util.Arrays.equals(daCredencial.getEncoded(), chaveTitular.getEncoded());
+        } catch (Exception ex) {
+            return false;
+        }
+    }
+
+    // ------------------------------- CARTEIRA --------------------------------
     private void importarFicheiro() {
         javax.swing.JFileChooser fc = new javax.swing.JFileChooser(".");
         fc.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter(
@@ -164,11 +244,50 @@ public class TitularUI extends javax.swing.JFrame {
         }
         try {
             String texto = java.nio.file.Files.readString(fc.getSelectedFile().toPath()).trim();
-            adicionarACarteira(licenseID.core.LicenseCredential.fromBase64(texto));
+            licenseID.core.LicenseCredential c = licenseID.core.LicenseCredential.fromBase64(texto);
+            if (!eMinha(c)) {
+                javax.swing.JOptionPane.showMessageDialog(this,
+                        "Esta credencial foi emitida para outro titular: não pode ser guardada na sua carteira.",
+                        "Credencial de outra pessoa", javax.swing.JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+            adicionarACarteira(c);
+            guardarNaCarteira(c);
         } catch (Exception ex) {
             javax.swing.JOptionPane.showMessageDialog(this,
                     "O ficheiro não é uma credencial válida.",
                     "Erro", javax.swing.JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    /**
+     * Guarda uma cópia em carteira/<titular>/<id>.lic (a renovação, com o mesmo
+     * id, substitui a antiga).
+     */
+    private void guardarNaCarteira(licenseID.core.LicenseCredential c) throws Exception {
+        java.nio.file.Files.createDirectories(pastaCarteira);
+        java.nio.file.Files.writeString(pastaCarteira.resolve(c.getIdLicenca() + ".lic"), c.toBase64());
+    }
+
+    /**
+     * No login: volta a pôr na lista as credenciais guardadas na pasta deste
+     * titular.
+     */
+    private void carregarCarteira() {
+        java.io.File[] ficheiros = pastaCarteira.toFile().listFiles((d, n) -> n.endsWith(".lic"));
+        if (ficheiros == null) {
+            return;     // ainda não importou nada
+        }
+        for (java.io.File f : ficheiros) {
+            try {
+                licenseID.core.LicenseCredential c = licenseID.core.LicenseCredential.fromBase64(
+                        java.nio.file.Files.readString(f.toPath()).trim());
+                if (eMinha(c)) {
+                    adicionarACarteira(c);
+                }
+            } catch (Exception ex) {
+                // ficheiro estragado: ignora
+            }
         }
     }
 
@@ -196,6 +315,44 @@ public class TitularUI extends javax.swing.JFrame {
         credencialAtual = c;
         mostrar(c);
         lstCredencial.setSelectedIndex(posicao);
+    }
+
+    /**
+     * "Ana Silva – Engenharia Civil [Válida]": o estado vem sempre da
+     * blockchain.
+     */
+    private String textoNaLista(licenseID.core.LicenseCredential c) {
+        String estado;
+        try {
+            estado = switch (licenseID.core.LicenseServices.verificar(c, new core.BlockChain()).getEstado()) {
+                case VALIDA ->
+                    "Válida";
+                case REVOGADA ->
+                    "Revogada";
+                case CADUCADA ->
+                    "Caducada";
+                case SUBSTITUIDA ->
+                    "Versão antiga";
+                case ADULTERADA ->
+                    "Adulterada";
+                case DESCONHECIDA ->
+                    "Não está na blockchain";
+                case EMISSOR_NAO_ACREDITADO ->
+                    "Emissor não acreditado";
+            };
+        } catch (Exception ex) {
+            estado = "Blockchain ilegível";
+        }
+        return c.getNomeTitular() + " – " + c.getTipoLicenca() + "  [" + estado + "]";
+    }
+
+    /**
+     * Volta a perguntar à blockchain o estado de cada credencial da carteira.
+     */
+    private void atualizarEstados() {
+        for (int i = 0; i < carteira.size(); i++) {
+            modeloCarteira.set(i, textoNaLista(carteira.get(i)));
+        }
     }
 
     private void mostrar(licenseID.core.LicenseCredential c) {
@@ -274,7 +431,7 @@ public class TitularUI extends javax.swing.JFrame {
         //</editor-fold>
 
         /* Create and display the form */
-        java.awt.EventQueue.invokeLater(() -> new TitularUI().setVisible(true));
+        java.awt.EventQueue.invokeLater(() -> new TitularUI());   // só aparece depois do login
     }
 
     // Variables declaration - do not modify//GEN-BEGIN:variables
