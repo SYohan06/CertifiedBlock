@@ -59,8 +59,6 @@ import utils.SecurityUtils;
 public class EmissorUI extends javax.swing.JFrame {
 
     private static final java.util.logging.Logger logger = java.util.logging.Logger.getLogger(EmissorUI.class.getName());
-    private static final String EMISSOR_POR_DEFEITO = "OrdemEngenheiros";
-    private static final String PASSWORD_POR_DEFEITO = "123qwe";
     private static final String[] EMISSORES = {"OrdemEngenheiros", "OrdemMedicos"};
 
     private static final DateTimeFormatter FORMATO_DATA
@@ -142,6 +140,7 @@ public class EmissorUI extends javax.swing.JFrame {
         btnEmitir.setEnabled(false);
         btnChaveTitular.addActionListener(e -> escolherChaveTitular());
         btnEmitir.addActionListener(e -> emitir());
+        btnSair.addActionListener(e -> sair());
 
         configurarTabela();
         configurarRenovar();
@@ -171,6 +170,58 @@ public class EmissorUI extends javax.swing.JFrame {
         String ficheiro = (String) cbEmissor.getSelectedItem();
         String password = new String(txtPassword.getPassword());
         entrarComoEmissor(ficheiro, password);
+    }
+    
+    /**
+     * Botão "Sair": termina a sessão deste emissor e volta ao login.
+     * Não deixa sair a meio de uma mineração (o bloco ainda está a ser escrito).
+     */
+    private void sair() {
+        boolean aMinerar = lblEstadoEmitir.getText().startsWith("A minerar")
+                || lblEstadoRenovar.getText().startsWith("A minerar")
+                || lblEstado.getText().startsWith("A minerar");
+        if (aMinerar) {
+            JOptionPane.showMessageDialog(this, "Espere que a operação em curso termine.",
+                    "Sair", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        int resposta = JOptionPane.showConfirmDialog(this,
+                "Terminar a sessão de " + (nomeEmissor != null ? nomeEmissor : "este emissor") + "?",
+                "Sair", JOptionPane.YES_NO_OPTION);
+        if (resposta != JOptionPane.YES_OPTION) {
+            return;
+        }
+
+        // esquecer as chaves e tudo o que era deste emissor
+        chavePublica = null;
+        chavePrivada = null;
+        nomeEmissor = null;
+
+        // aba Emitir
+        limparFormulario();
+        cbTipo.setModel(new DefaultComboBoxModel<>());
+        btnChaveTitular.setEnabled(false);
+        btnEmitir.setEnabled(false);
+        mostrarEstadoEmitir(" ", Color.DARK_GRAY);
+        // aba Renovar
+        limparRenovar();
+        btnEscolherRenovar.setEnabled(false);
+        // aba Revogar
+        licencaEscolhida = null;
+        txtCredencial.setText("Nenhuma credencial escolhida.");
+        btnEscolherCred.setEnabled(false);
+        btnRevogar.setEnabled(false);
+        mostrarEstado(" ", Color.DARK_GRAY);
+        // aba Consultar
+        ((DefaultTableModel) tblLicencas.getModel()).setRowCount(0);
+        txtPesquisa.setText("");
+        cbFiltroEstado.setSelectedIndex(0);
+        lblEstadoConsultar.setText(" ");
+
+        tabAcoesEmissor.setSelectedIndex(0);   // da próxima vez abre no Emitir
+        lblEmissor.setText("A carregar o emissor...");
+        setVisible(false);                     // esconde a janela...
+        pedirLogin();                          // ...e volta ao login (se cancelar, fecha)
     }
 
     /**
@@ -657,8 +708,9 @@ public class EmissorUI extends javax.swing.JFrame {
      * Botão "Escolher credencial": abre um .lic e mostra de quem é.
      */
     private void escolherLicenca() {
-        JFileChooser fc = new JFileChooser(new File("testes_verificacao").isDirectory()
-                ? new File("testes_verificacao") : new File("."));
+        // abre na pasta das credenciais emitidas (se ainda não existir, na pasta do projeto)
+        File pasta = new File(PASTA_EMITIDAS);
+        JFileChooser fc = new JFileChooser(pasta.isDirectory() ? pasta : new File("."));
         fc.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("Credenciais (*.lic)", "lic"));
         if (fc.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
             selecionarLicenca(fc.getSelectedFile());
@@ -1055,6 +1107,7 @@ public class EmissorUI extends javax.swing.JFrame {
         cbFiltroEstado = new javax.swing.JComboBox<>();
         lblEstadoCb = new javax.swing.JLabel();
         lblEmissor = new javax.swing.JLabel();
+        btnSair = new javax.swing.JButton();
 
         setDefaultCloseOperation(javax.swing.WindowConstants.EXIT_ON_CLOSE);
         setTitle("Emissor - Início");
@@ -1149,7 +1202,7 @@ public class EmissorUI extends javax.swing.JFrame {
                 .addComponent(btnEmitir)
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
                 .addComponent(lblEstadoEmitir)
-                .addContainerGap(40, Short.MAX_VALUE))
+                .addContainerGap(132, Short.MAX_VALUE))
         );
 
         tabAcoesEmissor.addTab("Emitir", abaEmitir);
@@ -1209,7 +1262,7 @@ public class EmissorUI extends javax.swing.JFrame {
                     .addComponent(btnRenovar))
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
                 .addComponent(lblEstadoRenovar)
-                .addContainerGap(21, Short.MAX_VALUE))
+                .addContainerGap(113, Short.MAX_VALUE))
         );
 
         tabAcoesEmissor.addTab("Renovar", abaRenovar);
@@ -1252,7 +1305,7 @@ public class EmissorUI extends javax.swing.JFrame {
                 .addComponent(jScrollPane1, javax.swing.GroupLayout.PREFERRED_SIZE, 178, javax.swing.GroupLayout.PREFERRED_SIZE)
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                 .addGroup(abaRevogarLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                    .addComponent(btnRevogar, javax.swing.GroupLayout.DEFAULT_SIZE, 48, Short.MAX_VALUE)
+                    .addComponent(btnRevogar, javax.swing.GroupLayout.DEFAULT_SIZE, 140, Short.MAX_VALUE)
                     .addComponent(btnEscolherCred, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                 .addComponent(lblEstado)
@@ -1345,7 +1398,7 @@ public class EmissorUI extends javax.swing.JFrame {
                     .addComponent(cbFiltroEstado, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
                     .addComponent(lblEstadoCb))
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
-                .addComponent(jScrollPane2, javax.swing.GroupLayout.DEFAULT_SIZE, 260, Short.MAX_VALUE)
+                .addComponent(jScrollPane2, javax.swing.GroupLayout.DEFAULT_SIZE, 352, Short.MAX_VALUE)
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                 .addComponent(lblEstadoConsultar)
                 .addContainerGap())
@@ -1355,6 +1408,8 @@ public class EmissorUI extends javax.swing.JFrame {
 
         lblEmissor.setText("Nome do emissor aqui");
 
+        btnSair.setText("Sair");
+
         javax.swing.GroupLayout layout = new javax.swing.GroupLayout(getContentPane());
         getContentPane().setLayout(layout);
         layout.setHorizontalGroup(
@@ -1363,18 +1418,23 @@ public class EmissorUI extends javax.swing.JFrame {
                 .addContainerGap()
                 .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
                     .addGroup(layout.createSequentialGroup()
+                        .addComponent(tabAcoesEmissor, javax.swing.GroupLayout.DEFAULT_SIZE, 541, Short.MAX_VALUE)
+                        .addContainerGap())
+                    .addGroup(layout.createSequentialGroup()
                         .addComponent(lblEmissor, javax.swing.GroupLayout.PREFERRED_SIZE, 282, javax.swing.GroupLayout.PREFERRED_SIZE)
-                        .addGap(0, 259, Short.MAX_VALUE))
-                    .addComponent(tabAcoesEmissor, javax.swing.GroupLayout.DEFAULT_SIZE, 541, Short.MAX_VALUE))
-                .addContainerGap())
+                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+                        .addComponent(btnSair)
+                        .addGap(60, 60, 60))))
         );
         layout.setVerticalGroup(
             layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
             .addGroup(javax.swing.GroupLayout.Alignment.TRAILING, layout.createSequentialGroup()
-                .addGap(14, 14, 14)
-                .addComponent(lblEmissor)
+                .addGap(9, 9, 9)
+                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
+                    .addComponent(lblEmissor)
+                    .addComponent(btnSair))
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                .addComponent(tabAcoesEmissor, javax.swing.GroupLayout.DEFAULT_SIZE, 470, Short.MAX_VALUE))
+                .addComponent(tabAcoesEmissor, javax.swing.GroupLayout.DEFAULT_SIZE, 464, Short.MAX_VALUE))
         );
 
         pack();
@@ -1417,6 +1477,7 @@ public class EmissorUI extends javax.swing.JFrame {
     private javax.swing.JButton btnEscolherRenovar;
     private javax.swing.JButton btnRenovar;
     private javax.swing.JButton btnRevogar;
+    private javax.swing.JButton btnSair;
     private javax.swing.JComboBox<String> cbFiltroEstado;
     private javax.swing.JComboBox<String> cbTipo;
     private javax.swing.JScrollPane jScrollPane1;

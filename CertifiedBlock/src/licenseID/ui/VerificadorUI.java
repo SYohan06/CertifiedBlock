@@ -31,6 +31,8 @@ public class VerificadorUI extends javax.swing.JFrame {
     private static final java.util.logging.Logger logger = java.util.logging.Logger.getLogger(VerificadorUI.class.getName());
     private static final DateTimeFormatter FORMATO_DATA
             = DateTimeFormatter.ofPattern("dd/MM/yyyy").withZone(ZoneId.systemDefault());
+    
+    private static final String PASTA_EMITIDAS = "credenciais_emitidas";
 
     /**
      * Creates new form VerificadorUI
@@ -45,7 +47,9 @@ public class VerificadorUI extends javax.swing.JFrame {
      * botão ao seu método...
      */
     private void configurarJanela() {
-        lblResultado.setFont(new Font("SansSerif", Font.BOLD, 20));
+        lblResultado.setFont(new Font("SansSerif", Font.PLAIN, 20));
+        lblResultado.setForeground(Color.DARK_GRAY);   // cor do "Resultado:"
+        escreverResultado("—", Color.GRAY);            // ainda nada verificado
         txtCredencial.setEditable(false);
         txtCredencial.setLineWrap(true);
         txtCredencial.setWrapStyleWord(true);
@@ -56,6 +60,7 @@ public class VerificadorUI extends javax.swing.JFrame {
         btnFicheiro.addActionListener(e -> carregarFicheiro());
         btnQR.addActionListener(e -> carregarQR());
         setLocationRelativeTo(null);
+        
     }
 
     /**
@@ -83,7 +88,7 @@ public class VerificadorUI extends javax.swing.JFrame {
         btnQR.setText("Carregar imagem QR");
 
         lblResultado.setHorizontalAlignment(javax.swing.SwingConstants.CENTER);
-        lblResultado.setText("Resultado");
+        lblResultado.setText("Resultado:");
 
         txtCredencial.setEditable(false);
         txtCredencial.setColumns(20);
@@ -106,29 +111,29 @@ public class VerificadorUI extends javax.swing.JFrame {
                 .addComponent(btnQR)
                 .addGap(73, 73, 73))
             .addGroup(layout.createSequentialGroup()
-                .addGap(86, 86, 86)
-                .addComponent(lblResultado, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
-                .addContainerGap())
-            .addGroup(layout.createSequentialGroup()
                 .addGap(31, 31, 31)
                 .addComponent(jScrollPane1, javax.swing.GroupLayout.PREFERRED_SIZE, 221, javax.swing.GroupLayout.PREFERRED_SIZE)
                 .addGap(18, 18, 18)
                 .addComponent(jScrollPane2, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
                 .addGap(0, 23, Short.MAX_VALUE))
+            .addGroup(layout.createSequentialGroup()
+                .addGap(136, 136, 136)
+                .addComponent(lblResultado, javax.swing.GroupLayout.PREFERRED_SIZE, 250, javax.swing.GroupLayout.PREFERRED_SIZE)
+                .addContainerGap(javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
         );
         layout.setVerticalGroup(
             layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
             .addGroup(javax.swing.GroupLayout.Alignment.TRAILING, layout.createSequentialGroup()
-                .addGap(22, 22, 22)
+                .addContainerGap()
                 .addComponent(lblResultado)
                 .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
                     .addGroup(layout.createSequentialGroup()
-                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
+                        .addGap(12, 12, 12)
                         .addComponent(jScrollPane1, javax.swing.GroupLayout.PREFERRED_SIZE, 238, javax.swing.GroupLayout.PREFERRED_SIZE))
                     .addGroup(layout.createSequentialGroup()
                         .addGap(73, 73, 73)
                         .addComponent(jScrollPane2, javax.swing.GroupLayout.PREFERRED_SIZE, 107, javax.swing.GroupLayout.PREFERRED_SIZE)))
-                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED, 23, Short.MAX_VALUE)
+                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED, 39, Short.MAX_VALUE)
                 .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
                     .addComponent(btnFicheiro)
                     .addComponent(btnQR))
@@ -148,8 +153,7 @@ public class VerificadorUI extends javax.swing.JFrame {
     private void verificar(Callable<LicenseCredential> leitura) {
         btnFicheiro.setEnabled(false);
         btnQR.setEnabled(false);
-        lblResultado.setText("A VERIFICAR...");
-        lblResultado.setForeground(Color.GRAY);
+        escreverResultado("a verificar...", Color.GRAY);
         txtCredencial.setText("");
         txtMotivo.setText("A ler a credencial e a consultar a blockchain...");
 
@@ -194,8 +198,9 @@ public class VerificadorUI extends javax.swing.JFrame {
      * clicar no botão "Carregar ficheiro"
      */
     private void carregarFicheiro() {
-        JFileChooser fc = new JFileChooser(".");
-        fc.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("Credenciais (*.lic)", "lic"));
+        // abre na pasta das credenciais emitidas (se ainda não existir, na pasta do projeto)
+        File pasta = new File(PASTA_EMITIDAS);
+        JFileChooser fc = new JFileChooser(pasta.isDirectory() ? pasta : new File("."));
         if (fc.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) {
             return;
         }
@@ -263,16 +268,29 @@ public class VerificadorUI extends javax.swing.JFrame {
      * @param motivo
      */
     private void mostrarResultado(String estado, String motivo) {
-        lblResultado.setText(estado);
-        switch (estado) {
-            case "VALIDA" ->
-                lblResultado.setForeground(new Color(0, 140, 0));        // verde
-            case "CADUCADA", "SUBSTITUIDA" ->
-                lblResultado.setForeground(new Color(200, 120, 0));      // laranja
-            default ->                                                  // REVOGADA, ADULTERADA,
-                lblResultado.setForeground(new Color(190, 0, 0));        // EMISSOR_NAO_ACREDITADO, DESCONHECIDA
-        }
+        // texto legível (com acentos) para cada estado
+        String texto = switch (estado) {
+            case "VALIDA" -> "VÁLIDA";
+            case "SUBSTITUIDA" -> "SUBSTITUÍDA";
+            case "EMISSOR_NAO_ACREDITADO" -> "EMISSOR NÃO ACREDITADO";
+            default -> estado;                                  // REVOGADA, CADUCADA, ADULTERADA, DESCONHECIDA
+        };
+        Color cor = switch (estado) {
+            case "VALIDA" -> new Color(0, 140, 0);              // verde
+            case "CADUCADA", "SUBSTITUIDA" -> new Color(200, 120, 0);   // laranja
+            default -> new Color(190, 0, 0);                    // vermelho
+        };
+        escreverResultado(texto, cor);
         txtMotivo.setText(motivo);
+    }
+
+    /**
+     * Label de cima: "Resultado:" fica sempre escrito e, ao lado, aparece o
+     * estado a negrito e com a sua cor (o JLabel aceita HTML simples).
+     */
+    private void escreverResultado(String estado, Color cor) {
+        String hex = String.format("#%02x%02x%02x", cor.getRed(), cor.getGreen(), cor.getBlue());
+        lblResultado.setText("<html>Resultado: <b><font color='" + hex + "'>" + estado + "</font></b></html>");
     }
 
     /**
@@ -283,8 +301,7 @@ public class VerificadorUI extends javax.swing.JFrame {
      * @param mensagem
      */
     private void mostrarErro(String mensagem) {
-        lblResultado.setText("ERRO");
-        lblResultado.setForeground(Color.GRAY);
+        escreverResultado("ERRO", Color.GRAY);
         txtMotivo.setText(mensagem);
         txtCredencial.setText("");
     }
