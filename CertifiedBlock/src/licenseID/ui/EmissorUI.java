@@ -74,6 +74,8 @@ public class EmissorUI extends javax.swing.JFrame {
     private static final DateTimeFormatter FORMATO_VALIDADE
             = DateTimeFormatter.ofPattern("dd/MM/uuuu").withResolverStyle(ResolverStyle.STRICT);
     private static final String PASTA_EMITIDAS = "credenciais_emitidas";
+    
+    private static final String PASTA_CHAVES_TITULARES = "chaves_titulares";   // .pub entregues pelos titulares
 
     // ---- aba Renovar
     private LicenseCredential licencaRenovar;   // a licença escolhida (só se puder ser renovada)
@@ -95,7 +97,7 @@ public class EmissorUI extends javax.swing.JFrame {
         configurarJanela();
 
         // um pouco mais larga do que o tamanho calculado, para as mensagens e a tabela caberem com margem
-        setSize(Math.max(getWidth(), 850), Math.max(getHeight(), 600));
+        setSize(560, 450);
         setLocationRelativeTo(null);   // volta a centrar com o tamanho novo
 
         // pede o login só depois de a janela aparecer (o main faz setVisible a seguir)
@@ -244,7 +246,10 @@ public class EmissorUI extends javax.swing.JFrame {
      * Botão "Escolher chave...": a chave pública do titular (ficheiro .pub).
      */
     private void escolherChaveTitular() {
-        JFileChooser fc = new JFileChooser(new File("."));
+        // abre logo na pasta das chaves dos titulares (se ainda não existir, na pasta do projeto)
+        File pasta = new File(PASTA_CHAVES_TITULARES);
+        JFileChooser fc = new JFileChooser(pasta.isDirectory() ? pasta : new File("."));
+        fc.setDialogTitle("Escolher a chave pública do titular");
         fc.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("Chaves públicas (*.pub)", "pub"));
         if (fc.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
             selecionarChaveTitular(fc.getSelectedFile());
@@ -1069,6 +1074,7 @@ public class EmissorUI extends javax.swing.JFrame {
         lblDataValidade.setText("Data de validade");
 
         txtValidade.setFormatterFactory(new javax.swing.text.DefaultFormatterFactory(new javax.swing.text.DateFormatter()));
+        txtValidade.setText("dd/mm/yyyy");
 
         lblChaveTitular.setText("Chave do Titular:");
 
@@ -1078,6 +1084,7 @@ public class EmissorUI extends javax.swing.JFrame {
 
         btnEmitir.setText("Emitir licença");
 
+        lblEstadoEmitir.setFont(new java.awt.Font("Leelawadee UI Semilight", 1, 14)); // NOI18N
         lblEstadoEmitir.setText("jLabel1");
 
         javax.swing.GroupLayout abaEmitirLayout = new javax.swing.GroupLayout(abaEmitir);
@@ -1086,14 +1093,9 @@ public class EmissorUI extends javax.swing.JFrame {
             abaEmitirLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
             .addGroup(abaEmitirLayout.createSequentialGroup()
                 .addGap(132, 132, 132)
-                .addGroup(abaEmitirLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.TRAILING)
-                    .addGroup(abaEmitirLayout.createSequentialGroup()
-                        .addComponent(btnEmitir, javax.swing.GroupLayout.PREFERRED_SIZE, 155, javax.swing.GroupLayout.PREFERRED_SIZE)
-                        .addGap(0, 0, Short.MAX_VALUE))
-                    .addGroup(abaEmitirLayout.createSequentialGroup()
-                        .addComponent(btnChaveTitular)
-                        .addGap(18, 18, 18)
-                        .addComponent(lblChaveEscolhida, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)))
+                .addComponent(btnChaveTitular)
+                .addGap(18, 18, 18)
+                .addComponent(lblChaveEscolhida, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
                 .addContainerGap())
             .addGroup(abaEmitirLayout.createSequentialGroup()
                 .addGap(14, 14, 14)
@@ -1111,9 +1113,13 @@ public class EmissorUI extends javax.swing.JFrame {
                     .addComponent(txtValidade))
                 .addGap(118, 118, 118))
             .addGroup(javax.swing.GroupLayout.Alignment.TRAILING, abaEmitirLayout.createSequentialGroup()
-                .addContainerGap(javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+                .addContainerGap(20, Short.MAX_VALUE)
                 .addComponent(lblEstadoEmitir, javax.swing.GroupLayout.PREFERRED_SIZE, 492, javax.swing.GroupLayout.PREFERRED_SIZE)
                 .addContainerGap())
+            .addGroup(abaEmitirLayout.createSequentialGroup()
+                .addGap(182, 182, 182)
+                .addComponent(btnEmitir, javax.swing.GroupLayout.PREFERRED_SIZE, 155, javax.swing.GroupLayout.PREFERRED_SIZE)
+                .addContainerGap(javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
         );
         abaEmitirLayout.setVerticalGroup(
             abaEmitirLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
@@ -1139,11 +1145,11 @@ public class EmissorUI extends javax.swing.JFrame {
                     .addComponent(lblChaveTitular)
                     .addComponent(btnChaveTitular)
                     .addComponent(lblChaveEscolhida))
-                .addGap(28, 28, 28)
+                .addGap(27, 27, 27)
                 .addComponent(btnEmitir)
-                .addGap(5, 5, 5)
+                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
                 .addComponent(lblEstadoEmitir)
-                .addContainerGap(154, Short.MAX_VALUE))
+                .addContainerGap(40, Short.MAX_VALUE))
         );
 
         tabAcoesEmissor.addTab("Emitir", abaEmitir);
@@ -1156,7 +1162,9 @@ public class EmissorUI extends javax.swing.JFrame {
         txtDadosRenovar.setRows(5);
         jScrollPane3.setViewportView(txtDadosRenovar);
 
-        lblNovaValidade.setText("Nova validade");
+        lblNovaValidade.setText("Nova validade:");
+
+        txtNovaValidade.setText("dd/mm/yyyy");
 
         lblEstadoRenovar.setText("jLabel1");
 
@@ -1168,8 +1176,8 @@ public class EmissorUI extends javax.swing.JFrame {
                 .addGap(60, 60, 60)
                 .addGroup(abaRenovarLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
                     .addGroup(abaRenovarLayout.createSequentialGroup()
-                        .addComponent(jScrollPane3, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-                        .addGap(65, 65, 65)
+                        .addComponent(jScrollPane3, javax.swing.GroupLayout.PREFERRED_SIZE, 285, javax.swing.GroupLayout.PREFERRED_SIZE)
+                        .addGap(18, 18, 18)
                         .addGroup(abaRenovarLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
                             .addComponent(lblNovaValidade, javax.swing.GroupLayout.PREFERRED_SIZE, 86, javax.swing.GroupLayout.PREFERRED_SIZE)
                             .addComponent(txtNovaValidade, javax.swing.GroupLayout.PREFERRED_SIZE, 130, javax.swing.GroupLayout.PREFERRED_SIZE)))
@@ -1177,7 +1185,7 @@ public class EmissorUI extends javax.swing.JFrame {
                         .addComponent(btnEscolherRenovar, javax.swing.GroupLayout.PREFERRED_SIZE, 128, javax.swing.GroupLayout.PREFERRED_SIZE)
                         .addGap(31, 31, 31)
                         .addComponent(btnRenovar, javax.swing.GroupLayout.PREFERRED_SIZE, 129, javax.swing.GroupLayout.PREFERRED_SIZE)))
-                .addContainerGap(52, Short.MAX_VALUE))
+                .addContainerGap(29, Short.MAX_VALUE))
             .addGroup(javax.swing.GroupLayout.Alignment.TRAILING, abaRenovarLayout.createSequentialGroup()
                 .addContainerGap()
                 .addComponent(lblEstadoRenovar, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
@@ -1199,9 +1207,9 @@ public class EmissorUI extends javax.swing.JFrame {
                 .addGroup(abaRenovarLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
                     .addComponent(btnEscolherRenovar)
                     .addComponent(btnRenovar))
-                .addGap(27, 27, 27)
+                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
                 .addComponent(lblEstadoRenovar)
-                .addContainerGap(86, Short.MAX_VALUE))
+                .addContainerGap(21, Short.MAX_VALUE))
         );
 
         tabAcoesEmissor.addTab("Renovar", abaRenovar);
@@ -1223,32 +1231,32 @@ public class EmissorUI extends javax.swing.JFrame {
             .addGroup(abaRevogarLayout.createSequentialGroup()
                 .addGroup(abaRevogarLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
                     .addGroup(abaRevogarLayout.createSequentialGroup()
-                        .addGap(118, 118, 118)
-                        .addComponent(btnEscolherCred))
+                        .addContainerGap()
+                        .addComponent(lblEstado, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
                     .addGroup(abaRevogarLayout.createSequentialGroup()
                         .addGap(80, 80, 80)
-                        .addComponent(jScrollPane1, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)))
-                .addContainerGap(227, Short.MAX_VALUE))
-            .addGroup(javax.swing.GroupLayout.Alignment.TRAILING, abaRevogarLayout.createSequentialGroup()
-                .addComponent(lblEstado, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+                        .addComponent(jScrollPane1, javax.swing.GroupLayout.PREFERRED_SIZE, 337, javax.swing.GroupLayout.PREFERRED_SIZE)
+                        .addGap(0, 0, Short.MAX_VALUE)))
                 .addContainerGap())
             .addGroup(javax.swing.GroupLayout.Alignment.TRAILING, abaRevogarLayout.createSequentialGroup()
-                .addGap(0, 0, Short.MAX_VALUE)
-                .addComponent(btnRevogar, javax.swing.GroupLayout.PREFERRED_SIZE, 91, javax.swing.GroupLayout.PREFERRED_SIZE)
-                .addGap(115, 115, 115))
+                .addGap(0, 89, Short.MAX_VALUE)
+                .addComponent(btnEscolherCred)
+                .addGap(46, 46, 46)
+                .addComponent(btnRevogar, javax.swing.GroupLayout.PREFERRED_SIZE, 134, javax.swing.GroupLayout.PREFERRED_SIZE)
+                .addGap(117, 117, 117))
         );
         abaRevogarLayout.setVerticalGroup(
             abaRevogarLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
             .addGroup(abaRevogarLayout.createSequentialGroup()
-                .addGap(27, 27, 27)
-                .addComponent(btnEscolherCred)
-                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
-                .addComponent(jScrollPane1, javax.swing.GroupLayout.DEFAULT_SIZE, 201, Short.MAX_VALUE)
-                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
-                .addComponent(btnRevogar, javax.swing.GroupLayout.PREFERRED_SIZE, 38, javax.swing.GroupLayout.PREFERRED_SIZE)
-                .addGap(24, 24, 24)
+                .addGap(31, 31, 31)
+                .addComponent(jScrollPane1, javax.swing.GroupLayout.PREFERRED_SIZE, 178, javax.swing.GroupLayout.PREFERRED_SIZE)
+                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                .addGroup(abaRevogarLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                    .addComponent(btnRevogar, javax.swing.GroupLayout.DEFAULT_SIZE, 48, Short.MAX_VALUE)
+                    .addComponent(btnEscolherCred, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
+                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                 .addComponent(lblEstado)
-                .addGap(64, 64, 64))
+                .addGap(52, 52, 52))
         );
 
         tabAcoesEmissor.addTab("Revogar", abaRevogar);
@@ -1311,7 +1319,7 @@ public class EmissorUI extends javax.swing.JFrame {
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                 .addComponent(txtPesquisa, javax.swing.GroupLayout.PREFERRED_SIZE, 157, javax.swing.GroupLayout.PREFERRED_SIZE)
                 .addGap(18, 18, 18)
-                .addComponent(lblEstadoCb, javax.swing.GroupLayout.DEFAULT_SIZE, 67, Short.MAX_VALUE)
+                .addComponent(lblEstadoCb, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                 .addComponent(cbFiltroEstado, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
                 .addGap(18, 18, 18)
@@ -1329,7 +1337,7 @@ public class EmissorUI extends javax.swing.JFrame {
         abaConsultarLayout.setVerticalGroup(
             abaConsultarLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
             .addGroup(abaConsultarLayout.createSequentialGroup()
-                .addContainerGap(12, Short.MAX_VALUE)
+                .addGap(10, 10, 10)
                 .addGroup(abaConsultarLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
                     .addComponent(lblProcurar)
                     .addComponent(txtPesquisa, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
@@ -1337,7 +1345,7 @@ public class EmissorUI extends javax.swing.JFrame {
                     .addComponent(cbFiltroEstado, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
                     .addComponent(lblEstadoCb))
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
-                .addComponent(jScrollPane2, javax.swing.GroupLayout.PREFERRED_SIZE, 342, javax.swing.GroupLayout.PREFERRED_SIZE)
+                .addComponent(jScrollPane2, javax.swing.GroupLayout.DEFAULT_SIZE, 260, Short.MAX_VALUE)
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                 .addComponent(lblEstadoConsultar)
                 .addContainerGap())
@@ -1366,8 +1374,7 @@ public class EmissorUI extends javax.swing.JFrame {
                 .addGap(14, 14, 14)
                 .addComponent(lblEmissor)
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                .addComponent(tabAcoesEmissor, javax.swing.GroupLayout.DEFAULT_SIZE, 452, Short.MAX_VALUE)
-                .addContainerGap())
+                .addComponent(tabAcoesEmissor, javax.swing.GroupLayout.DEFAULT_SIZE, 470, Short.MAX_VALUE))
         );
 
         pack();

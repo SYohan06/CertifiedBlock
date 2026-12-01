@@ -68,6 +68,12 @@ public class CriarCenarioTeste {
         KeyPair ana = SecurityUtils.generateKeyPair(2048);
         SecurityUtils.savePublicKey(ana.getPublic(), "AnaSilva");
         SecurityUtils.savePrivateKey(ana.getPrivate(), "AnaSilva", "123qwe");
+        
+        // cópia das chaves PÚBLICAS dos titulares para a pasta que o EmissorUI abre
+        // (representa as chaves que os titulares entregaram à Ordem)
+        Files.createDirectories(Path.of("chaves_titulares"));
+        SecurityUtils.savePublicKey(titular.getPublic(), "chaves_titulares/TitularTeste");
+        SecurityUtils.savePublicKey(ana.getPublic(), "chaves_titulares/AnaSilva");
 
         // 1. O MASTER acredita dois emissores
         cadeia.addData(new AccreditationRecord("Ordem dos Engenheiros", engenheiros.getPublic(),
