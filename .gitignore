@@ -22,20 +22,28 @@
 # virtual machine crash logs, see http://www.java.com/en/download/help/error_hotspot.xml
 hs_err_pid*
 replay_pid*
+
+# NetBeans
 /CertifiedBlock/nbproject/private/
 /CertifiedBlock/build/
 /CertifiedBlock/dist/
 !CertifiedBlock/lib/*.jar
+
+# ficheiros gerados pelo programa e pelo cenário de teste
 blockchain.bc
 blockchain.bc.bak
+blockchain.bc.tmp
 *.lic
+*.png
 testes_verificacao/
-OrdemEngenheiros.*
-OrdemMedicos.*
-
-TitularTeste.*
-AnaSilva.*
 credenciais_emitidas/
 carteira/
-*.png
 chaves_titulares/
+
+# chaves geradas pelo cenário de teste (só as do MASTER e do génese vão para o Git)
+*.priv
+*.pub
+!MASTER.priv
+!MASTER.pub
+!System.priv
+!System.pub
