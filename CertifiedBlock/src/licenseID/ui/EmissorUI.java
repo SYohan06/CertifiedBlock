@@ -95,7 +95,7 @@ public class EmissorUI extends javax.swing.JFrame {
         configurarJanela();
 
         // um pouco mais larga do que o tamanho calculado, para as mensagens e a tabela caberem com margem
-        setSize(560, 450);
+        setSize(600, 460);
         setLocationRelativeTo(null);   // volta a centrar com o tamanho novo
 
         // pede o login só depois de a janela aparecer (o main faz setVisible a seguir)

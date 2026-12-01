@@ -4,6 +4,7 @@ import core.Block;
 import core.BlockChain;
 import core.MinerPOW;
 import java.io.File;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -32,15 +33,20 @@ public class CriarCenarioTeste {
     private static final long DIA = 24L * 3600 * 1000;
     private static final List<String> TIPOS_ENGENHEIROS = List.of("Engenharia Civil",
             "Engenharia Eletrotécnica", "Engenharia Química", "Engenharia Mecânica", "Engenharia Informática");
-    
+
     private static final List<String> TIPOS_MEDICOS = List.of("Medicina",
             "Medicina Geral e Familiar", "Pediatria", "Cardiologia", "Psiquiatria");
-    
+
     private static final File PASTA = new File("testes_verificacao");
 
     public static void main(String[] args) throws Exception {
         long agora = System.currentTimeMillis();
         PASTA.mkdirs();
+
+        // credenciais e carteiras de um cenário anterior ficam inválidas (cadeia e chaves novas):
+        // apagam-se para a demo começar do zero
+        apagarPasta(Path.of("credenciais_emitidas"));
+        apagarPasta(Path.of("carteira"));
 
         // 0. Começar de uma cadeia nova (guardando a antiga)
         Path bc = Path.of(BlockChain.FILENAME);
@@ -68,16 +74,22 @@ public class CriarCenarioTeste {
         SecurityUtils.savePublicKey(titular.getPublic(), "TitularTeste");
         SecurityUtils.savePrivateKey(titular.getPrivate(), "TitularTeste", "123qwe");
 
-        // segundo titular, com as suas próprias chaves (para a demo: duas carteiras diferentes)
+        // segundo titular, Ana
         KeyPair ana = SecurityUtils.generateKeyPair(2048);
         SecurityUtils.savePublicKey(ana.getPublic(), "AnaSilva");
         SecurityUtils.savePrivateKey(ana.getPrivate(), "AnaSilva", "123qwe");
-        
+
+        // terceiro titular, Bruno 
+        KeyPair bruno = SecurityUtils.generateKeyPair(2048);
+        SecurityUtils.savePublicKey(bruno.getPublic(), "BrunoCosta");
+        SecurityUtils.savePrivateKey(bruno.getPrivate(), "BrunoCosta", "123qwe");
+
         // cópia das chaves PÚBLICAS dos titulares para a pasta que o EmissorUI abre
         // (representa as chaves que os titulares entregaram à Ordem)
         Files.createDirectories(Path.of("chaves_titulares"));
         SecurityUtils.savePublicKey(titular.getPublic(), "chaves_titulares/TitularTeste");
         SecurityUtils.savePublicKey(ana.getPublic(), "chaves_titulares/AnaSilva");
+        SecurityUtils.savePublicKey(bruno.getPublic(), "chaves_titulares/BrunoCosta");
 
         // 1. O MASTER acredita dois emissores
         cadeia.addData(new AccreditationRecord("Ordem dos Engenheiros", engenheiros.getPublic(),
@@ -459,5 +471,18 @@ public class CriarCenarioTeste {
         boolean ok = obtido == esperado;
         System.out.printf("%-7s %s%n", ok ? "OK" : "FALHOU", descricao);
         return ok ? 0 : 1;
+    }
+
+    /**
+     * Apaga uma pasta e tudo o que está dentro (se existir).
+     */
+    private static void apagarPasta(Path pasta) throws IOException {
+        if (!Files.exists(pasta)) {
+            return;
+        }
+        try (var caminhos = Files.walk(pasta)) {
+            // primeiro os ficheiros, depois as pastas (de dentro para fora)
+            caminhos.sorted(java.util.Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
+        }
     }
 }

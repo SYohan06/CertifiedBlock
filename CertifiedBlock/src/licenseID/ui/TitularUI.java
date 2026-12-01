@@ -169,7 +169,7 @@ public class TitularUI extends javax.swing.JFrame {
 
     // ------------------------------- LOGIN ---------------------------------
     // titulares que podem entrar (ficheiros .pub/.priv criados pelo CriarCenarioTeste)
-    private static final String[] TITULARES = {"TitularTeste", "AnaSilva"};
+        private static final String[] TITULARES = {"TitularTeste", "AnaSilva", "BrunoCosta"};
 
     private java.security.PublicKey chaveTitular;   // de quem fez login
     private java.nio.file.Path pastaCarteira;       // carteira/<titular>/: onde ficam guardadas as credenciais
