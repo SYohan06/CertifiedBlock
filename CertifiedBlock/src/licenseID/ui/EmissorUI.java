@@ -663,7 +663,7 @@ public class EmissorUI extends javax.swing.JFrame {
                     try {
                         // mesmo nome de ficheiro: substitui a versão antiga na pasta
                         Path ficheiro = guardarCredencial(nova);
-                        mostrarEstadoRenovar("Licença renovada. Credencial nova gravada em " + ficheiro,
+                        mostrarEstadoRenovar("Licença renovada: " + ficheiro.getFileName(),
                                 new Color(0, 140, 0));
                     } catch (Exception ex) {
                         mostrarEstadoRenovar("A licença foi renovada na blockchain, mas não foi possível "
