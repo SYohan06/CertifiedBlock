@@ -72,7 +72,7 @@ public class EmissorUI extends javax.swing.JFrame {
     private static final DateTimeFormatter FORMATO_VALIDADE
             = DateTimeFormatter.ofPattern("dd/MM/uuuu").withResolverStyle(ResolverStyle.STRICT);
     private static final String PASTA_EMITIDAS = "credenciais_emitidas";
-    
+
     private static final String PASTA_CHAVES_TITULARES = "chaves_titulares";   // .pub entregues pelos titulares
 
     // ---- aba Renovar
@@ -171,10 +171,10 @@ public class EmissorUI extends javax.swing.JFrame {
         String password = new String(txtPassword.getPassword());
         entrarComoEmissor(ficheiro, password);
     }
-    
+
     /**
-     * Botão "Sair": termina a sessão deste emissor e volta ao login.
-     * Não deixa sair a meio de uma mineração (o bloco ainda está a ser escrito).
+     * Botão "Sair": termina a sessão deste emissor e volta ao login. Não deixa
+     * sair a meio de uma mineração (o bloco ainda está a ser escrito).
      */
     private void sair() {
         boolean aMinerar = lblEstadoEmitir.getText().startsWith("A minerar")
@@ -399,7 +399,7 @@ public class EmissorUI extends javax.swing.JFrame {
                     get();
                     try {
                         Path ficheiro = guardarCredencial(c);
-                        mostrarEstadoEmitir("Licença emitida. Credencial gravada em " + ficheiro,
+                        mostrarEstadoEmitir("Licença emitida: " + ficheiro.getFileName(),
                                 new Color(0, 140, 0));
                         limparFormulario();
                     } catch (Exception ex) {
@@ -791,7 +791,8 @@ public class EmissorUI extends javax.swing.JFrame {
     }
 
     /**
-     * -------------------------- AUXILIARES (calendário do Emitir, estado do Revogar) ----------
+     * -------------------------- AUXILIARES (calendário do Emitir, estado do
+     * Revogar) ----------
      */
     private void abrirCalendario() {
         if (!btnEmitir.isEnabled()) {
@@ -1058,7 +1059,7 @@ public class EmissorUI extends javax.swing.JFrame {
             }
         }.execute();
     }
-    
+
     /**
      * This method is called from within the constructor to initialize the form.
      * WARNING: Do NOT modify this code. The content of this method is always
