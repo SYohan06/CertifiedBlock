@@ -32,6 +32,10 @@ public class CriarCenarioTeste {
     private static final long DIA = 24L * 3600 * 1000;
     private static final List<String> TIPOS_ENGENHEIROS = List.of("Engenharia Civil",
             "Engenharia Eletrotécnica", "Engenharia Química", "Engenharia Mecânica", "Engenharia Informática");
+    
+    private static final List<String> TIPOS_MEDICOS = List.of("Medicina",
+            "Medicina Geral e Familiar", "Pediatria", "Cardiologia", "Psiquiatria");
+    
     private static final File PASTA = new File("testes_verificacao");
 
     public static void main(String[] args) throws Exception {
@@ -79,7 +83,7 @@ public class CriarCenarioTeste {
         cadeia.addData(new AccreditationRecord("Ordem dos Engenheiros", engenheiros.getPublic(),
                 TIPOS_ENGENHEIROS, master).toBase64());
         cadeia.addData(new AccreditationRecord("Ordem dos Médicos", medicos.getPublic(),
-                List.of("Medicina"), master).toBase64());
+                TIPOS_MEDICOS, master).toBase64());
 
         // 2. VALIDA: emitida e nada mais
         LicenseCredential valida = credencial("Ana Silva", "Engenharia Civil", "Ordem dos Engenheiros",
@@ -348,6 +352,9 @@ public class CriarCenarioTeste {
         falhas += confirmarBool("tipos da Ordem dos Engenheiros lidos da cadeia",
                 LicenseServices.getAcreditacao(engenheiros.getPublic(), new BlockChain())
                         .getTiposLicenca().equals(TIPOS_ENGENHEIROS), true);
+        falhas += confirmarBool("tipos da Ordem dos Médicos lidos da cadeia",
+                LicenseServices.getAcreditacao(medicos.getPublic(), new BlockChain())
+                        .getTiposLicenca().equals(TIPOS_MEDICOS), true);
         LicenseCredential tipoErrado = new LicenseCredential("Tiago Reis", "30003", "Medicina",
                 "Ordem dos Engenheiros", agora, agora + 365 * DIA, engenheiros.getPublic(), titular.getPublic());
         falhas += confirmarRecusa("emitir um tipo para o qual não está acreditada",
